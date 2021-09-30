@@ -6,7 +6,7 @@ SFG = nx.DiGraph()
 # !!! Adding nodes seperately might be redundant !
 # Nodes
 vNodeList = ['V1','V2','V3','V4','V5','V6','V7']
-iNodeList = ['I2','I3','I4','I5','I6','I7']
+iNodeList = ['I1','I2','I3','I4','I5','I6','I7']
 allNodeList = vNodeList + iNodeList
 SFG.add_nodes_from(allNodeList)
 
@@ -21,7 +21,7 @@ b2edgeList = [('I5','I2',{'gain': '1'}),('I6','I2',{'gain': '-1'})]
 b3edgeList = [('I6','I3',{'gain': '1'}),('I7','I3',{'gain': '-1'})]
 b4edgeList = [('I7','I4',{'gain': '1'})]
 # Elementary Equations
-rEdgeList = [('V5','I5',{'gain': '1/R_1*s'})]
+rEdgeList = [('V5','I5',{'gain': '1/R_1'})]
 cEdgeList = [('I2','V2',{'gain': '1/C_1*s'}),('I3','V3',{'gain': '1/C_2*s'}),('I4','V4',{'gain': '1/C_3*s'})]
 lEdgeList = [('V6','I6',{'gain': '1/L_1*s'}),('V7','I7',{'gain': '1/L_2*s'})]
 # Merge
