@@ -1,5 +1,6 @@
 import networkx as nx
 import matplotlib.pyplot as plt
+import pickle
 
 SFG = nx.DiGraph()
 
@@ -30,6 +31,12 @@ kclEdgeList = b1edgeList + b2edgeList + b3edgeList + b4edgeList
 elemEdgeList = rEdgeList + cEdgeList + lEdgeList
 allEdgeList = kvlEdgeList + kclEdgeList + elemEdgeList
 SFG.add_edges_from(allEdgeList)
+
+# Saving
+filename = 'linEx1_sfgManual.pickle'
+outfile = open(filename,'wb') # Open/Create file
+pickle.dump(SFG,outfile) # Write object to file
+outfile.close()
 
 # Drawing
 
