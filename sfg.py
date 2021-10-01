@@ -39,16 +39,20 @@ SFG.add_edges_from(allEdgeList)
 # pos_mid=nx.circular_layout(SFG)
 # pos=nx.spring_layout(SFG,1,pos_mid,None,3000)
 
+# I used this method before and the results were good. But it requires to graph builders and is more complicated than using graphviz with neato.
 # Might want to add a try-catch structure since graph might not be planar. Bipartite is a good alternative
-# pos_mid=nx.bipartite_layout(SFG,vNodeList)
-pos_mid=nx.planar_layout(SFG)
-pos=nx.kamada_kawai_layout(SFG,None,pos_mid,None,20)
-# for key in pos: # I wanted to scale positions but it did not work for some reason.
+# pos_mid=nx.planar_layout(SFG)
+# pos=nx.kamada_kawai_layout(SFG,None,pos_mid,None,20)
+    
+pos=nx.nx_pydot.graphviz_layout(SFG)
+
+# I wanted to scale positions but it did not work for some reason.
+# for key in pos:
     # pos[key] *= 20
 
 nx.draw_networkx(SFG,pos,arrowsize=10,node_size=120,font_size=7)
 labels = nx.get_edge_attributes(SFG,'gain')
-nx.draw_networkx_edge_labels(SFG,pos,edge_labels=labels,font_size=8)
+nx.draw_networkx_edge_labels(SFG,pos,edge_labels=labels,font_size=8,rotate=False)
 plt.axis('off')
 plt.savefig('linEx1_sfgManual.pdf',bbox_inches="tight",pad_inches=0)
 
