@@ -57,9 +57,11 @@ pos=nx.nx_pydot.graphviz_layout(SFG)
 # for key in pos:
     # pos[key] *= 20
 
-nx.draw_networkx(SFG,pos,arrowsize=10,node_size=120,font_size=7)
+cm = 1/2.54
+fig, ax = plt.subplots(figsize=(30*cm,15*cm))
+nx.draw_networkx(SFG,pos,arrowsize=10,node_size=400,font_size=7)
 labels = nx.get_edge_attributes(SFG,'gain')
-nx.draw_networkx_edge_labels(SFG,pos,edge_labels=labels,font_size=8,rotate=False)
+nx.draw_networkx_edge_labels(SFG,pos,edge_labels=labels,font_size=7,rotate=False)
 plt.axis('off')
 plt.savefig('linEx1_sfgManual.pdf',bbox_inches="tight",pad_inches=0)
 
