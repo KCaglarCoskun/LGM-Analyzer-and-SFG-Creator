@@ -1,6 +1,8 @@
 from lcapy import Circuit
 import lgm
+import sfg
 import lgm_drawing
+import sfg_drawing
 
 cct = Circuit("""
 V 1 0 {v(t)}; down
@@ -15,6 +17,9 @@ W 0_3 0_4; right""")
 cmg = lgm.get_multigraph(cct)
 weighted_graph = lgm.weighted_edges(cct,cmg)
 normal_tree = lgm.get_tree(weighted_graph)
+
+SFG = sfg.get_sfg(cct,cmg,normal_tree)
+sfg_drawing.draw_sfg(SFG)
 
 ### DRAWING
 # lgm_drawing.draw_circuit(cct)
