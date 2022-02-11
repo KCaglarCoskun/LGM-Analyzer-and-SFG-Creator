@@ -1,0 +1,62 @@
+\documentclass{article}
+\usepackage[x11names, svgnames, rgb]{xcolor}
+\usepackage[utf8]{inputenc}
+\usepackage{tikz}
+\usetikzlibrary{snakes,arrows,shapes}
+\usepackage{amsmath}
+%
+%
+
+\usepackage[active,tightpage]{preview}
+\PreviewEnvironment{tikzpicture}
+\setlength\PreviewBorder{0pt}%
+
+%
+
+\begin{document}
+\pagestyle{empty}
+%
+%
+%
+
+\enlargethispage{100cm}
+% Start of code
+\begin{tikzpicture}[>=latex',line join=bevel,]
+%%
+\node (V 1 0 {v{t}}; down) at (336.45bp,627.0bp) [draw,ellipse] {input};
+  \node ({L 2 3; right=1*5+ i={i_L}+ 'KVL'}) at (336.45bp,540.0bp) [draw,ellipse] {$\sum$};
+  \node (R2 3 0_3; down=1*5+ i={i_{R2}}+ v={v_{R2}}) at (180.45bp,105.0bp) [draw,ellipse] {$\frac{x_{1}}{R_{2}}$};
+  \node ({{C 3_a 0_4; down+ i={i_C}+ v={v_C}+ 'KCL'}+ 'I_R2'}) at (246.45bp,18.0bp) [draw,ellipse] {$- x_{1}$};
+  \node ({R2 3 0_3; down=1*5+ i={i_{R2}}+ v={v_{R2}}+ 'KVL'}) at (169.45bp,192.0bp) [draw,ellipse] {$\sum$};
+  \node (C 3_a 0_4; down+ i={i_C}+ v={v_C}) at (166.45bp,279.0bp) [draw,ellipse] {$\int \frac{x_{1}}{C_{}}\, dt$};
+  \node ({{L 2 3; right=1*5+ i={i_L}+ 'KVL'}+ 'V_C'}) at (47.446bp,192.0bp) [draw,ellipse] {$- x_{1}$};
+  \node ({C 3_a 0_4; down+ i={i_C}+ v={v_C}+ 'KCL'}) at (311.45bp,366.0bp) [draw,ellipse] {$\sum$};
+  \node (R1 1 2; right) at (408.45bp,279.0bp) [draw,ellipse] {$R_{1} x_{1}$};
+  \node ({{L 2 3; right=1*5+ i={i_L}+ 'KVL'}+ 'V_R1'}) at (481.45bp,192.0bp) [draw,ellipse] {$- x_{1}$};
+  \node ({R1 1 2; right+ 'KCL'}) at (406.45bp,366.0bp) [draw,ellipse] {$\sum$};
+  \node (L 2 3; right=1*5+ i={i_L}) at (336.45bp,453.0bp) [draw,ellipse] {$\int \frac{x_{1}}{L_{}}\, dt$};
+\begin{scope}[every node/.style={fill=white}]
+  \draw [->] (V 1 0 {v{t}}; down) ..controls (336.45bp,597.16bp) and (336.45bp,581.55bp)  .. node {$V_{V_{}}$} ({L 2 3; right=1*5+ i={i_L}+ 'KVL'});
+  \draw [->] (R2 3 0_3; down=1*5+ i={i_{R2}}+ v={v_{R2}}) ..controls (203.41bp,74.426bp) and (216.51bp,57.555bp)  .. node {$I_{R_{2}}$} ({{C 3_a 0_4; down+ i={i_C}+ v={v_C}+ 'KCL'}+ 'I_R2'});
+  \draw [->] ({R2 3 0_3; down=1*5+ i={i_{R2}}+ v={v_{R2}}+ 'KVL'}) ..controls (173.18bp,162.16bp) and (175.2bp,146.55bp)  .. node {$V_{R_{2}}$} (R2 3 0_3; down=1*5+ i={i_{R2}}+ v={v_{R2}});
+  \draw [->] (C 3_a 0_4; down+ i={i_C}+ v={v_C}) ..controls (167.46bp,249.16bp) and (168.01bp,233.55bp)  .. node {$V_{C_{}}$} ({R2 3 0_3; down=1*5+ i={i_{R2}}+ v={v_{R2}}+ 'KVL'});
+  \draw [->] (C 3_a 0_4; down+ i={i_C}+ v={v_C}) ..controls (110.43bp,257.1bp) and (98.467bp,250.66bp)  .. (88.446bp,243.0bp) .. controls (79.391bp,236.08bp) and (71.068bp,226.78bp)  .. node {$V_{C_{}}$} ({{L 2 3; right=1*5+ i={i_L}+ 'KVL'}+ 'V_C'});
+  \draw [->] ({C 3_a 0_4; down+ i={i_C}+ v={v_C}+ 'KCL'}) ..controls (266.44bp,349.43bp) and (245.05bp,340.57bp)  .. (227.45bp,330.0bp) .. controls (214.91bp,322.47bp) and (202.22bp,312.53bp)  .. node {$I_{C_{}}$} (C 3_a 0_4; down+ i={i_C}+ v={v_C});
+  \draw [->] ({{C 3_a 0_4; down+ i={i_C}+ v={v_C}+ 'KCL'}+ 'I_R2'}) ..controls (282.41bp,38.307bp) and (291.32bp,45.442bp)  .. (297.45bp,54.0bp) .. controls (310.88bp,72.766bp) and (311.45bp,80.923bp)  .. (311.45bp,104.0bp) .. controls (311.45bp,280.0bp) and (311.45bp,280.0bp)  .. (311.45bp,280.0bp) .. controls (311.45bp,299.25bp) and (311.45bp,320.95bp)  .. node {$-I_{R_{2}}$} ({C 3_a 0_4; down+ i={i_C}+ v={v_C}+ 'KCL'});
+  \draw [->] (R1 1 2; right) ..controls (403.2bp,250.65bp) and (403.27bp,237.65bp)  .. (409.45bp,228.0bp) .. controls (415.24bp,218.95bp) and (424.09bp,212.17bp)  .. node {$V_{R_{1}}$} ({{L 2 3; right=1*5+ i={i_L}+ 'KVL'}+ 'V_R1'});
+  \draw [->] ({R1 1 2; right+ 'KCL'}) ..controls (407.12bp,336.16bp) and (407.49bp,320.55bp)  .. node {$I_{R_{1}}$} (R1 1 2; right);
+  \draw [->] (L 2 3; right=1*5+ i={i_L}) ..controls (319.87bp,429.58bp) and (316.46bp,423.29bp)  .. (314.45bp,417.0bp) .. controls (312.13bp,409.8bp) and (311.05bp,401.71bp)  .. node {$I_{L_{}}$} ({C 3_a 0_4; down+ i={i_C}+ v={v_C}+ 'KCL'});
+  \draw [->] (L 2 3; right=1*5+ i={i_L}) ..controls (370.83bp,429.98bp) and (377.94bp,423.8bp)  .. (383.45bp,417.0bp) .. controls (389.09bp,410.03bp) and (393.69bp,401.45bp)  .. node {$I_{L_{}}$} ({R1 1 2; right+ 'KCL'});
+  \draw [->] ({L 2 3; right=1*5+ i={i_L}+ 'KVL'}) ..controls (336.45bp,510.16bp) and (336.45bp,494.55bp)  .. node {$V_{L_{}}$} (L 2 3; right=1*5+ i={i_L});
+  \draw [->] ({{L 2 3; right=1*5+ i={i_L}+ 'KVL'}+ 'V_R1'}) ..controls (496.19bp,226.73bp) and (505.45bp,253.62bp)  .. (505.45bp,278.0bp) .. controls (505.45bp,454.0bp) and (505.45bp,454.0bp)  .. (505.45bp,454.0bp) .. controls (505.45bp,509.92bp) and (430.68bp,529.06bp)  .. node {$-V_{R_{1}}$} ({L 2 3; right=1*5+ i={i_L}+ 'KVL'});
+  \draw [->] ({{L 2 3; right=1*5+ i={i_L}+ 'KVL'}+ 'V_C'}) ..controls (31.475bp,226.62bp) and (21.446bp,253.46bp)  .. (21.446bp,278.0bp) .. controls (21.446bp,454.0bp) and (21.446bp,454.0bp)  .. (21.446bp,454.0bp) .. controls (21.446bp,509.45bp) and (205.7bp,529.8bp)  .. node {$-V_{C_{}}$} ({L 2 3; right=1*5+ i={i_L}+ 'KVL'});
+\end{scope}
+%
+\end{tikzpicture}
+% End of code
+
+%
+\end{document}
+%
+
+

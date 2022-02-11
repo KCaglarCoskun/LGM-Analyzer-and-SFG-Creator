@@ -3,6 +3,7 @@ import lgm
 import sfg
 import lgm_drawing
 import sfg_drawing
+from subprocess import run
 
 cct = Circuit("""
 V 1 0 {v(t)}; down
@@ -20,6 +21,7 @@ normal_tree = lgm.get_tree(weighted_graph)
 
 SFG = sfg.get_sfg(cct,cmg,normal_tree)
 sfg_drawing.draw_sfg(SFG)
+run("pdflatex ./test.tex")
 
 ### DRAWING
 # lgm_drawing.draw_circuit(cct)

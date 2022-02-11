@@ -1,12 +1,25 @@
-from matplotlib import cm
 import networkx as nx
 import sympy
 from collections import defaultdict
 
+def add_minus_1_node(SFG,node,minus_1_variable_name,input_variable_1,
+                     get_source_node_of_variable,get_destination_nodes_of_variable):
+    minus_1_node = (node,minus_1_variable_name)
+    minus_1_function = -input_variable_1
+    SFG.add_node(minus_1_node,fun=minus_1_function)
+    # Add destinations for -1 nodes
+    minus_1_voltage_variable = sympy.symbols(minus_1_variable_name)
+    get_destination_nodes_of_variable[minus_1_voltage_variable].append(minus_1_node)
+    # Create - variables
+    minus_1_variable = sympy.symbols(f'-{minus_1_variable_name}')
+    # Add source and destination for - variables
+    get_source_node_of_variable[minus_1_variable] = minus_1_node
+    get_destination_nodes_of_variable[minus_1_variable].append(node)
+
 def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
     SFG = nx.MultiDiGraph()
-    components = {'V','E','H','C','R','D','M','L','F','G','I'}
     components_with_reverse_voltage_current_orientation = {'V'}
+    source_components = {'V','E','H','F','G','I'}
     element_names_in_normal_tree = {edge[2]['name'] for edge in normal_tree.edges(data=True)}
     element_names_in_tree_links = {edge[2]['name']
                                    for edge in cmg.edges(data=True)
@@ -20,38 +33,29 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
     # The following multigraph is used to find cycles for KVL equations.
     multi_normal_tree = nx.MultiGraph(normal_tree)
 
-    # Here we create a multigraph that is used to find minimum cuts for KCL equations.
-    cmg_with_capacity = cmg.copy()
-    capacity_of_edge = dict()
-    for edge in cmg_with_capacity.edges(keys=True):
-        name = cmg_with_capacity.edges[edge]['name']
-        if name in element_names_in_normal_tree:
-            capacity_of_edge[edge] = {'capacity':1}
-        else:
-            capacity_of_edge[edge] = {'capacity':0}
-    nx.set_edge_attributes(cmg_with_capacity,capacity_of_edge)
-
-    # The following multigraph is used to find cycles for KVL equations.
+    # The following multigraph is used to find cutsets for KCL equations.
     normal_tree_for_KCL = normal_tree.copy()
-        
-        # if edge in normal_tree
 
     voltage_orientation_of_element = dict()
     # Get orientation of elements
-    for name in cct.branch_list:
+    for cmg_edge in cmg.edges:
+        name = cmg.edges[cmg_edge]['name']
         element = cct.elements[name]
         edge = (element.nodes[0].rootname,element.nodes[1].rootname)
         voltage_orientation_of_element[name] = edge
 
     # Add nodes
     t = sympy.symbols('t')
-    # for name in cct.branch_list:
+    implemented_components = ['V','E','C','R','L','I']
     for cmg_edge in cmg.edges:
         name = cmg.edges[cmg_edge]['name']
-        oriented_edge = voltage_orientation_of_element[name]
         element = cct.elements[name]
-        node = element
         component = element.classname
+        if component not in implemented_components:
+            # raise Exception(f"Component {component} not implemented")
+            continue
+        oriented_edge = voltage_orientation_of_element[name]
+        node = element
         element_parameter = sympy.symbols(name)
 
         voltage_variable = sympy.symbols(f'V_{name}')
@@ -71,36 +75,56 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
         match (component, is_in_normal_tree):
             case ('V',True):
                 function = None
-                label = 'input'
+            case ('E',True):
+                controlling_nodes = element.nodenames[2:]
+                path = list(nx.all_simple_paths(normal_tree, source=controlling_nodes[0], target=controlling_nodes[1]))[0]
+                for i, first_node in enumerate(path[:-1]):
+                    second_node = path[i+1]
+                    e_edge = (first_node, second_node)
+                    e_name = normal_tree.edges[e_edge]['name']
+                    if e_edge == voltage_orientation_of_element[e_name]:
+                    # Add destinations for positive voltage variables
+                        e_voltage_variable = sympy.symbols(f'V_{e_name}')
+                        get_destination_nodes_of_variable[e_voltage_variable].append(node)
+                    else:
+                    # Add nodes and edges for negative voltage variables
+                        e_variable_name = f'V_{e_name}'
+                        add_minus_1_node(SFG,node,e_variable_name,input_variable_1,
+                                        get_source_node_of_variable,get_destination_nodes_of_variable)
+                function = "sum"
             case ('C',True):
                 # input_variable_1 is current_variable
                 function = sympy.Integral(input_variable_1/element_parameter,t)
                 get_destination_nodes_of_variable[current_variable].append(node)
-                label=f"${sympy.latex(function)}$"
             case ('R',True):
                 # input_variable_1 is current_variable
                 function = element_parameter*input_variable_1
                 get_destination_nodes_of_variable[current_variable].append(node)
-                label=f"${sympy.latex(function)}$"
             case ('R',False):
                 # input_variable_1 is voltage_variable
                 function = input_variable_1/element_parameter
                 get_destination_nodes_of_variable[voltage_variable].append(node)
-                label=f"${sympy.latex(function)}$"
             case ('L',False):
                 # input_variable_1 is voltage_variable
                 function = sympy.Integral(input_variable_1/element_parameter,t)
                 get_destination_nodes_of_variable[voltage_variable].append(node)
-                label=f"${sympy.latex(function)}$"
-        SFG.add_node(node,fun=function,label=label)
+            case ('I',False):
+                function = None
+            case (_,True):
+                raise Exception(f"Component {component} not expected on normal tree")
+            case (_,False):
+                raise Exception(f"Component {component} not expected on tree links")
+        SFG.add_node(node,fun=function)
+
+        if component in source_components:
+            continue
 
         # Add nodes for compatibility equations (KVL)
         if not is_in_normal_tree:
-            label = r"$\sum$"
             function = "sum"
             node = (element,"KVL")
             get_source_node_of_variable[voltage_variable] = node
-            SFG.add_node(node,fun=function,label=label)
+            SFG.add_node(node,fun=function)
             # Find edges in cycle
             ## Add edge to normal tree
             multi_normal_tree.add_edge(*oriented_edge)
@@ -111,34 +135,25 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
                 multi_normal_tree.remove_edge(*oriented_edge,key=1)
             except:
                 multi_normal_tree.remove_edge(*oriented_edge,key=0)
-            # Add destinations for positive voltage variables
             for cycle_element_edge in cycle[0:-1]:
                 cycle_element_name = multi_normal_tree.edges[cycle_element_edge]['name']
-                cycle_voltage_variable = sympy.symbols(f'V_{cycle_element_name}')
                 if cycle_element_edge[0:2] == voltage_orientation_of_element[cycle_element_name]:
+                # Add destinations for positive voltage variables
+                    cycle_voltage_variable = sympy.symbols(f'V_{cycle_element_name}')
                     get_destination_nodes_of_variable[cycle_voltage_variable].append(node)
-            # Add nodes and edges for negative voltage variables
                 else:
-                    # Add -1 nodes
-                    minus_1_node = (element,"KVL",cycle_element_name)
-                    minus_1_function = -input_variable_1
-                    minus_1_label=f"${sympy.latex(minus_1_function)}$"
-                    SFG.add_node(minus_1_node,fun=minus_1_function,label=minus_1_label)
-                    # Add destinations for -1 nodes
-                    get_destination_nodes_of_variable[cycle_voltage_variable].append(minus_1_node)
-                    # Create - variables
-                    minus_1_variable = sympy.symbols(f'-V_{cycle_element_name}')
-                    # Add source and destination for - variables
-                    get_source_node_of_variable[minus_1_variable] = minus_1_node
-                    get_destination_nodes_of_variable[minus_1_variable].append(node)
+                # Add nodes and edges for negative voltage variables
+                    cycle_variable_name = f'V_{cycle_element_name}'
+                    add_minus_1_node(SFG,node,cycle_variable_name,input_variable_1,
+                                     get_source_node_of_variable,get_destination_nodes_of_variable)
+                    
         
         # Add nodes for continuity equations (KCL)
-        elif component != 'V': # if is_in_normal_tree:
-            label = r"$\sum$"
+        else: # if is_in_normal_tree:
             function = "sum"
             node = (element,"KCL")
             get_source_node_of_variable[current_variable] = node
-            SFG.add_node(node,fun=function,label=label)
+            SFG.add_node(node,fun=function)
             
             # remove main edge from normal tree
             normal_tree_for_KCL.remove_edge(*cmg_edge[0:2])
@@ -148,6 +163,7 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
             # find elements between the two sides
             positive_current_elements = []
             negative_current_elements = []
+
             for kcl_element_name in element_names_in_tree_links:
                 kcl_element_edge = voltage_orientation_of_element[kcl_element_name]
                 kcl_element = cct.elements[kcl_element_name]
@@ -157,7 +173,7 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
                 elif kcl_element_edge[0] in negative_side_nodes and kcl_element_edge[1] in positive_side_nodes:
                     same_orientation = False
                 else:
-                    break
+                    continue
                 if kcl_component in components_with_reverse_voltage_current_orientation:
                     same_orientation = not same_orientation
                 if same_orientation:
@@ -172,19 +188,9 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
                 
             # Add nodes and edges for negative current variables
             for negative_current_element_name in negative_current_elements:
-                negative_current_variable = sympy.symbols(f'I_{negative_current_element_name}')
-                # Add -1 nodes
-                minus_1_node = (element,"KCL",negative_current_element_name)
-                minus_1_function = -input_variable_1
-                minus_1_label=f"${sympy.latex(minus_1_function)}$"
-                SFG.add_node(minus_1_node,fun=minus_1_function,label=minus_1_label)
-                # Add destinations for -1 nodes
-                get_destination_nodes_of_variable[negative_current_variable].append(minus_1_node)
-                # Create - variables
-                minus_1_variable = sympy.symbols(f'-I_{negative_current_element_name}')
-                # Add source and destination for - variables
-                get_source_node_of_variable[minus_1_variable] = minus_1_node
-                get_destination_nodes_of_variable[minus_1_variable].append(node)
+                negative_current_variable_name = f'I_{negative_current_element_name}'
+                add_minus_1_node(SFG,node,negative_current_variable_name,input_variable_1,
+                                    get_source_node_of_variable,get_destination_nodes_of_variable)
 
             normal_tree_for_KCL.add_edge(*cmg_edge[0:2])
         
@@ -192,6 +198,6 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
     for variable in get_source_node_of_variable.keys():
         source = get_source_node_of_variable[variable]
         for destination in get_destination_nodes_of_variable[variable]:
-            SFG.add_edge(source,destination,label=variable)
+            SFG.add_edge(source,destination,variable=variable)
 
     return SFG

@@ -1,39 +1,66 @@
 import networkx as nx
 import matplotlib.pyplot as plt
 import sympy
+import dot2tex
 
-def get_labels(SFG):
-    edge_labels = nx.get_edge_attributes(SFG,'label')
-    edge_keys = edge_labels.keys()
-    for edge_key in edge_keys:
-        # if hasattr(edge_gains[edge_key],'simplify'):
-        edge_labels[edge_key] = f"${sympy.latex(edge_labels[edge_key])}$"
-    # edge_labels = dict()
-    # for u, v in edge_keys:
-    #     edge_labels[(u,v)] = edge_labels[(u,v)]
-    return edge_labels
+def set_edge_labels(SFG):
+    edge_variables = nx.get_edge_attributes(SFG,'variable')
+    edge_labels = dict()
+    for edge_key in edge_variables:
+        symbol = edge_variables[edge_key]
+        symbol_name = str(symbol)
+        if symbol_name[0] == "-":
+            underscore_position = 4
+        else:
+            underscore_position = 3
+        symbol_name = symbol_name[:underscore_position] + "_" + symbol_name[underscore_position:]
+        symbol_name = symbol_name.replace("_","_{")
+        symbol_name = symbol_name + "}}"
+        edge_labels[edge_key] = {"label":f"${symbol_name}$"}
+    nx.set_edge_attributes(SFG,edge_labels)
+    return
+
+def set_node_labels(SFG:nx.MultiDiGraph):
+    components = {'V','E','H','C','R','D','M','L','F','G','I'}
+    node_functions = nx.get_node_attributes(SFG,'fun')
+    node_labels = dict()
+    for node_key in node_functions:
+        function = node_functions[node_key]
+        if function == None:
+            node_labels[node_key] = {"label":"input"}
+        elif function == "sum":
+            node_labels[node_key] = {"label":r"$\sum$"}
+        elif isinstance(function,(sympy.core.mul.Mul,sympy.integrals.integrals.Integral)):
+            new_function = function.copy()
+            for symbol in new_function.free_symbols:
+                if isinstance(symbol,sympy.core.symbol.Symbol):
+                    if symbol.name[0] in components:
+                        # if symbol.name == "Rinput1":
+                        #     symbol
+                        if node_key.name == "Rinput1":
+                            node_key
+                        new_name = symbol.name[:1] + "_" + symbol.name[1:]
+                        new_symbol = sympy.symbols(new_name)
+                        new_function = new_function.subs(symbol,new_symbol)
+            node_labels[node_key] = {"label":f"${sympy.latex(new_function)}$"}
+        else:
+            raise Exception(f"No label could be assigned to node: {node_key}")
+    nx.set_node_attributes(SFG,node_labels)
+
+def del_unnecessary_attributes(SFG):
+    for _, _, data in SFG.edges(data=True):
+        data.pop('variable', None)
+    for _, data in SFG.nodes(data=True):
+        data.pop('fun', None)
 
 def draw_sfg(SFG):
-    SFG = nx.DiGraph(SFG)
-    pos=nx.nx_pydot.graphviz_layout(SFG)
-
-    cm = 1/2.54
-    fig, ax = plt.subplots(figsize=(30*cm,30*cm))
-    plt.rcParams['text.usetex'] = True
-    plt.rcParams['font.family'] = 'serif'
-    plt.rcParams['font.serif'] = ['Times New Roman']
-    # plt.rcParams['text.usetex'] = True
-    nx.draw_networkx(SFG,pos,arrowsize=10,with_labels=False,node_size=1000)
-    node_labels = nx.get_node_attributes(SFG,'label')
-    nx.draw_networkx_labels(SFG,pos,labels=node_labels,font_size=8)
-
-    edge_labels = get_labels(SFG)
-    straight_edges = list(SFG.edges())
-    straight_edge_labels = {edge: edge_labels[edge] for edge in straight_edges}
-    bbox_props = dict(boxstyle='round,pad=0.1,rounding_size=0.5', ec=(1.0, 1.0, 1.0), fc=(1.0, 1.0, 1.0), alpha=1)
-    nx.draw_networkx_edge_labels(SFG, pos, ax=ax, edge_labels=straight_edge_labels,font_size=10,font_family='serif',bbox=bbox_props,rotate=False)
-    # order_labels = nx.get_edge_attributes(SFG,'order')
-    # nx.draw_networkx_edge_labels(SFG,pos,edge_labels=order_labels,label_pos=0.3,font_size=10,bbox=bbox_props,rotate=False)
-
-    # plt.axis('off')
-    fig.savefig('sfg.pdf',bbox_inches="tight",pad_inches=0)
+    set_edge_labels(SFG)
+    set_node_labels(SFG)
+    del_unnecessary_attributes(SFG)
+    p = nx.drawing.nx_pydot.to_pydot(SFG)
+    # print(help(p.write))
+    # p.write_png('sfg.png')
+    texcode = dot2tex.dot2tex(p.to_string(),format='tikz',texmode='raw',crop=True,tikzedgelabels=True,edgeoptions="every node/.style={fill=white}")
+    # texcode = dot2tex.dot2tex(p.to_string(),format='tikz',texmode='math')
+    with open("test.tex", "w") as f:
+        f.write(texcode)

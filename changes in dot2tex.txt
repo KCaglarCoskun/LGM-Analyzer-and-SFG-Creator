@@ -1,0 +1,2 @@
+data = data.replace(b"\\\r\n",b"")
+I added the code above at line 228 of dot2tex.py (version 2.11.3) (right after the line "stderr.close()")
