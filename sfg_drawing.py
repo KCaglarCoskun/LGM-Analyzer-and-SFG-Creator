@@ -30,15 +30,11 @@ def set_node_labels(SFG:nx.MultiDiGraph):
             node_labels[node_key] = {"label":"input"}
         elif function == "sum":
             node_labels[node_key] = {"label":r"$\sum$"}
-        elif isinstance(function,(sympy.core.mul.Mul,sympy.integrals.integrals.Integral)):
+        elif hasattr(function, "free_symbols"): # If function is a sympy object
             new_function = function.copy()
-            for symbol in new_function.free_symbols:
+            for symbol in function.free_symbols:
                 if isinstance(symbol,sympy.core.symbol.Symbol):
                     if symbol.name[0] in components:
-                        # if symbol.name == "Rinput1":
-                        #     symbol
-                        if node_key.name == "Rinput1":
-                            node_key
                         new_name = symbol.name[:1] + "_" + symbol.name[1:]
                         new_symbol = sympy.symbols(new_name)
                         new_function = new_function.subs(symbol,new_symbol)

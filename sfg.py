@@ -16,7 +16,7 @@ def add_minus_1_node(SFG,node,minus_1_variable_name,input_variable_1,
     get_source_node_of_variable[minus_1_variable] = minus_1_node
     get_destination_nodes_of_variable[minus_1_variable].append(node)
 
-def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
+def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
     SFG = nx.MultiDiGraph()
     components_with_reverse_voltage_current_orientation = {'V'}
     source_components = {'V','E','H','F','G','I'}
@@ -43,10 +43,12 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
         element = cct.elements[name]
         edge = (element.nodes[0].rootname,element.nodes[1].rootname)
         voltage_orientation_of_element[name] = edge
+    
+    model_information, get_model = element_models
 
     # Add nodes
     t = sympy.symbols('t')
-    implemented_components = ['V','E','C','R','L','I']
+    implemented_components = ['V','E','C','R','D','L','I']
     for cmg_edge in cmg.edges:
         name = cmg.edges[cmg_edge]['name']
         element = cct.elements[name]
@@ -103,6 +105,24 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
             case ('R',False):
                 # input_variable_1 is voltage_variable
                 function = input_variable_1/element_parameter
+                get_destination_nodes_of_variable[voltage_variable].append(node)
+            case ('D',True):
+                # input_variable_1 is current_variable
+                V_T = 26E-3
+                model_name = get_model[name]
+                IS = model_information[model_name]["IS"]
+                nV_T = V_T*model_information[model_name]["N"]
+                # sympy.log is the natural logarithm ln
+                function = nV_T*sympy.log(input_variable_1/IS + 1)
+                get_destination_nodes_of_variable[current_variable].append(node)
+            case ('D',False):
+                # input_variable_1 is voltage_variable
+                V_T = 26E-3
+                model_name = get_model[name]
+                IS = model_information[model_name]["IS"]
+                nV_T = V_T*model_information[model_name]["N"]
+                # RS=5
+                function = IS*(sympy.E**(input_variable_1/nV_T)-1)
                 get_destination_nodes_of_variable[voltage_variable].append(node)
             case ('L',False):
                 # input_variable_1 is voltage_variable
