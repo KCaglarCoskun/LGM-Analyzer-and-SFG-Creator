@@ -3,6 +3,10 @@ import matplotlib.pyplot as plt
 import sympy
 import dot2tex
 
+# To reduce floating-point precision. See: https://stackoverflow.com/a/60284977
+def printM(expr, num_digits):
+     return expr.xreplace({n.evalf() : n if type(n)==int else sympy.Float(n, num_digits) for n in expr.atoms(sympy.Number)})
+
 def set_edge_labels(SFG):
     edge_variables = nx.get_edge_attributes(SFG,'variable')
     edge_labels = dict()
@@ -38,7 +42,7 @@ def set_node_labels(SFG:nx.MultiDiGraph):
                         new_name = symbol.name[:1] + "_" + symbol.name[1:]
                         new_symbol = sympy.symbols(new_name)
                         new_function = new_function.subs(symbol,new_symbol)
-            node_labels[node_key] = {"label":f"${sympy.latex(new_function)}$"}
+            node_labels[node_key] = {"label":f"${sympy.latex(printM(new_function,3))}$"}
         else:
             raise Exception(f"No label could be assigned to node: {node_key}")
     nx.set_node_attributes(SFG,node_labels)

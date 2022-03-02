@@ -1,34 +1,39 @@
 import networkx as nx
 import sympy
-from collections import defaultdict
+from . import Element
 
-def add_minus_1_node(SFG,node,minus_1_variable_name,input_variable_1,
-                     get_source_node_of_variable,get_destination_nodes_of_variable):
-    minus_1_node = (node,minus_1_variable_name)
-    minus_1_function = -input_variable_1
-    SFG.add_node(minus_1_node,fun=minus_1_function)
-    # Add destinations for -1 nodes
-    minus_1_voltage_variable = sympy.symbols(minus_1_variable_name)
-    get_destination_nodes_of_variable[minus_1_voltage_variable].append(minus_1_node)
-    # Create - variables
-    minus_1_variable = sympy.symbols(f'-{minus_1_variable_name}')
-    # Add source and destination for - variables
-    get_source_node_of_variable[minus_1_variable] = minus_1_node
-    get_destination_nodes_of_variable[minus_1_variable].append(node)
+def add_minus_1_node(SFG,node,plus_1_variable):
+    if plus_1_variable.get_minus_1_variable() == None:
+        minus_1_node = Element.node('Minus 1')
+        input_variable_1 = sympy.symbols(f'x_1')
+        minus_1_function = -input_variable_1
+        plus_1_variable.add_to_destination_nodes(minus_1_node)
+        minus_1_variable = Element.variable(f'-{plus_1_variable.name}')
+        # Add source and destination for - variables
+        minus_1_node.set_outgoing_variable(minus_1_variable)
+        SFG.add_node(minus_1_node,fun=minus_1_function)
+        plus_1_variable.set_minus_1_variable(minus_1_variable)
+    else:
+        minus_1_variable = plus_1_variable.get_minus_1_variable()
+    minus_1_variable.add_to_destination_nodes(node)
 
 def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
     SFG = nx.MultiDiGraph()
     components_with_reverse_voltage_current_orientation = {'V'}
     source_components = {'V','E','H','F','G','I'}
+    independent_source_components = {'V','I'}
+    voltage_controlled_source_components = {'E','G'}
+    # implemented_components = {'V','E','C','R','D','L','I'}
+    implemented_components = {'V','C','R','D','L','I'}
+    not_expected_on_normal_tree = {'L','I'}
+    not_expected_on_tree_links = {'V','E','C'}
     element_names_in_normal_tree = {edge[2]['name'] for edge in normal_tree.edges(data=True)}
     element_names_in_tree_links = {edge[2]['name']
                                    for edge in cmg.edges(data=True)
                                    if edge[2]['name'] not in element_names_in_normal_tree}
 
-    # The following two are generated during node generation to be used during
-    # edge generation
-    get_source_node_of_variable = dict()
-    get_destination_nodes_of_variable = defaultdict(list)
+    element_of_element_cct = dict()
+    voltage_controlled_element_ccts = set()
 
     # The following multigraph is used to find cycles for KVL equations.
     multi_normal_tree = nx.MultiGraph(normal_tree)
@@ -40,140 +45,134 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
     # Get orientation of elements
     for cmg_edge in cmg.edges:
         name = cmg.edges[cmg_edge]['name']
-        element = cct.elements[name]
-        edge = (element.nodes[0].rootname,element.nodes[1].rootname)
+        element_cct = cct.elements[name]
+        edge = (element_cct.nodes[0].rootname,element_cct.nodes[1].rootname)
         voltage_orientation_of_element[name] = edge
     
-    model_information, get_model = element_models
+    get_model_information, get_model_name = element_models
 
     # Add nodes
-    t = sympy.symbols('t')
-    implemented_components = ['V','E','C','R','D','L','I']
     for cmg_edge in cmg.edges:
         name = cmg.edges[cmg_edge]['name']
-        element = cct.elements[name]
-        component = element.classname
-        if component not in implemented_components:
-            # raise Exception(f"Component {component} not implemented")
-            continue
-        oriented_edge = voltage_orientation_of_element[name]
-        node = element
-        element_parameter = sympy.symbols(name)
-
-        voltage_variable = sympy.symbols(f'V_{name}')
-        current_variable = sympy.symbols(f'I_{name}')
-        input_variable_1 = sympy.symbols(f'x_1')
-        input_variable_2 = sympy.symbols(f'x_2')
-        input_variable_3 = sympy.symbols(f'x_3')
+        element_cct = cct.elements[name]
+        component = element_cct.classname
+        # if component not in implemented_components:
+        #     # raise Exception(f"Component {component} not implemented")
+        #     continue
+        if component in independent_source_components:
+            element = Element.IndependentSourceElement(name)
+        elif component == "E":
+            element = Element.VCVS(name)
+        elif component == "C":
+            element = Element.Capacitor(name)
+        elif component == "R":
+            element = Element.Resistor(name)
+        elif component == "D":
+            model_information = get_model_information[get_model_name[name]]
+            element = Element.Diode(name,model_information)
+        elif component == "M":
+            element = Element.Mosfet(name)
+        elif component == "L":
+            element = Element.Inductor(name)
+        elif component == "G":
+            element = Element.VCCS(name)
+        element_of_element_cct[element_cct] = element
+        node = Element.node('Elemental')
 
         is_in_normal_tree = name in element_names_in_normal_tree
 
         # Add nodes for elemental equations
         if is_in_normal_tree:
-            get_source_node_of_variable[voltage_variable] = node
+            primary_variable = element.get_variable('Voltage')
+            secondary_variable = element.get_variable('Current')
         else:
-            get_source_node_of_variable[current_variable] = node
+            primary_variable = element.get_variable('Current')
+            secondary_variable = element.get_variable('Voltage')
+        node.set_outgoing_variable(primary_variable)
 
-        match (component, is_in_normal_tree):
-            case ('V',True):
-                function = None
-            case ('E',True):
-                controlling_nodes = element.nodenames[2:]
-                path = list(nx.all_simple_paths(normal_tree, source=controlling_nodes[0], target=controlling_nodes[1]))[0]
-                for i, first_node in enumerate(path[:-1]):
-                    second_node = path[i+1]
-                    e_edge = (first_node, second_node)
-                    e_name = normal_tree.edges[e_edge]['name']
-                    if e_edge == voltage_orientation_of_element[e_name]:
-                    # Add destinations for positive voltage variables
-                        e_voltage_variable = sympy.symbols(f'V_{e_name}')
-                        get_destination_nodes_of_variable[e_voltage_variable].append(node)
-                    else:
-                    # Add nodes and edges for negative voltage variables
-                        e_variable_name = f'V_{e_name}'
-                        add_minus_1_node(SFG,node,e_variable_name,input_variable_1,
-                                        get_source_node_of_variable,get_destination_nodes_of_variable)
-                function = "sum"
-            case ('C',True):
-                # input_variable_1 is current_variable
-                function = sympy.Integral(input_variable_1/element_parameter,t)
-                get_destination_nodes_of_variable[current_variable].append(node)
-            case ('R',True):
-                # input_variable_1 is current_variable
-                function = element_parameter*input_variable_1
-                get_destination_nodes_of_variable[current_variable].append(node)
-            case ('R',False):
-                # input_variable_1 is voltage_variable
-                function = input_variable_1/element_parameter
-                get_destination_nodes_of_variable[voltage_variable].append(node)
-            case ('D',True):
-                # input_variable_1 is current_variable
-                V_T = 26E-3
-                model_name = get_model[name]
-                IS = model_information[model_name]["IS"]
-                nV_T = V_T*model_information[model_name]["N"]
-                # sympy.log is the natural logarithm ln
-                function = nV_T*sympy.log(input_variable_1/IS + 1)
-                get_destination_nodes_of_variable[current_variable].append(node)
-            case ('D',False):
-                # input_variable_1 is voltage_variable
-                V_T = 26E-3
-                model_name = get_model[name]
-                IS = model_information[model_name]["IS"]
-                nV_T = V_T*model_information[model_name]["N"]
-                # RS=5
-                function = IS*(sympy.E**(input_variable_1/nV_T)-1)
-                get_destination_nodes_of_variable[voltage_variable].append(node)
-            case ('L',False):
-                # input_variable_1 is voltage_variable
-                function = sympy.Integral(input_variable_1/element_parameter,t)
-                get_destination_nodes_of_variable[voltage_variable].append(node)
-            case ('I',False):
-                function = None
-            case (_,True):
-                raise Exception(f"Component {component} not expected on normal tree")
-            case (_,False):
-                raise Exception(f"Component {component} not expected on tree links")
+        if component not in source_components:
+            secondary_variable.add_to_destination_nodes(node)
+        
+        # Raise exception for nonimplemented situations
+        if is_in_normal_tree and (component in not_expected_on_normal_tree):
+            raise Exception(f"Component {component} not expected on normal tree")
+        elif (not is_in_normal_tree) and (component in not_expected_on_tree_links):
+            raise Exception(f"Component {component} not expected on tree links")
+
+        function = element.get_function(is_in_normal_tree)
         SFG.add_node(node,fun=function)
 
+        if component in voltage_controlled_source_components:
+            element.set_summation_node(node)
+            voltage_controlled_element_ccts.add(element_cct)
+
+    for element_cct in voltage_controlled_element_ccts:
+        element = element_of_element_cct[element_cct]
+        node = element.get_summation_node()
+        controlling_nodes = element_cct.nodenames[2:]
+        path = list(nx.all_simple_paths(normal_tree, source=controlling_nodes[0], target=controlling_nodes[1]))[0]
+        for i, first_node in enumerate(path[:-1]):
+            second_node = path[i+1]
+            e_edge = (first_node, second_node)
+            e_name = normal_tree.edges[e_edge]['name']
+            e_element_cct = cct.elements[e_name]
+            e_element = element_of_element_cct[e_element_cct]
+            e_voltage_variable = e_element.get_variable('Voltage')
+            if e_edge == voltage_orientation_of_element[e_name]:
+            # Add destinations for positive voltage variables
+                e_voltage_variable.add_to_destination_nodes(node)
+            else:
+            # Add nodes and edges for negative voltage variables
+                add_minus_1_node(SFG,node,e_voltage_variable)
+
+    for cmg_edge in cmg.edges:
+        name = cmg.edges[cmg_edge]['name']
+        oriented_edge = voltage_orientation_of_element[name]
+        element_cct = cct.elements[name]
+        element = element_of_element_cct[element_cct]
+        component = element_cct.classname
         if component in source_components:
             continue
-
+        if component not in implemented_components:
+            # raise Exception(f"Component {component} not implemented")
+            continue
+        is_in_normal_tree = name in element_names_in_normal_tree
         # Add nodes for compatibility equations (KVL)
         if not is_in_normal_tree:
-            function = "sum"
-            node = (element,"KVL")
-            get_source_node_of_variable[voltage_variable] = node
-            SFG.add_node(node,fun=function)
+            secondary_variable = element.get_variable('Voltage')
+            kvl_function = "sum"
+            kvl_node = Element.node('KVL')
+            kvl_node.set_outgoing_variable(secondary_variable)
+            SFG.add_node(kvl_node,fun=kvl_function)
             # Find edges in cycle
             ## Add edge to normal tree
             multi_normal_tree.add_edge(*oriented_edge)
             ## Get cycle with orientations
             cycle = nx.find_cycle(multi_normal_tree, source=(*oriented_edge,1))
-            ## Remove edge from normal tree
+            ## Revert normal tree back to original form
             try:
                 multi_normal_tree.remove_edge(*oriented_edge,key=1)
             except:
                 multi_normal_tree.remove_edge(*oriented_edge,key=0)
             for cycle_element_edge in cycle[0:-1]:
                 cycle_element_name = multi_normal_tree.edges[cycle_element_edge]['name']
+                cycle_element_cct = cct.elements[cycle_element_name]
+                cycle_element = element_of_element_cct[cycle_element_cct]
+                cycle_voltage_variable = cycle_element.get_variable('Voltage')
                 if cycle_element_edge[0:2] == voltage_orientation_of_element[cycle_element_name]:
                 # Add destinations for positive voltage variables
-                    cycle_voltage_variable = sympy.symbols(f'V_{cycle_element_name}')
-                    get_destination_nodes_of_variable[cycle_voltage_variable].append(node)
+                    cycle_voltage_variable.add_to_destination_nodes(kvl_node)
                 else:
                 # Add nodes and edges for negative voltage variables
-                    cycle_variable_name = f'V_{cycle_element_name}'
-                    add_minus_1_node(SFG,node,cycle_variable_name,input_variable_1,
-                                     get_source_node_of_variable,get_destination_nodes_of_variable)
+                    add_minus_1_node(SFG,kvl_node,cycle_voltage_variable)
                     
-        
         # Add nodes for continuity equations (KCL)
         else: # if is_in_normal_tree:
-            function = "sum"
-            node = (element,"KCL")
-            get_source_node_of_variable[current_variable] = node
-            SFG.add_node(node,fun=function)
+            secondary_variable = element.get_variable('Current')
+            kcl_function = "sum"
+            kcl_node = Element.node('KCL')
+            kcl_node.set_outgoing_variable(secondary_variable)
+            SFG.add_node(kcl_node,fun=kcl_function)
             
             # remove main edge from normal tree
             normal_tree_for_KCL.remove_edge(*cmg_edge[0:2])
@@ -203,21 +202,26 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
 
             # Add destinations for positive current variables
             for positive_current_element_name in positive_current_elements:
-                positive_current_variable = sympy.symbols(f'I_{positive_current_element_name}')
-                get_destination_nodes_of_variable[positive_current_variable].append(node)
+                positive_current_element_cct = cct.elements[positive_current_element_name]
+                positive_current_element = element_of_element_cct[positive_current_element_cct]
+                positive_current_variable = positive_current_element.get_variable('Current')
+                positive_current_variable.add_to_destination_nodes(kcl_node)
                 
             # Add nodes and edges for negative current variables
             for negative_current_element_name in negative_current_elements:
-                negative_current_variable_name = f'I_{negative_current_element_name}'
-                add_minus_1_node(SFG,node,negative_current_variable_name,input_variable_1,
-                                    get_source_node_of_variable,get_destination_nodes_of_variable)
+                negative_current_element_cct = cct.elements[negative_current_element_name]
+                negative_current_element = element_of_element_cct[negative_current_element_cct]
+                negative_current_variable = negative_current_element.get_variable('Current')
+                add_minus_1_node(SFG,kcl_node,negative_current_variable)
 
             normal_tree_for_KCL.add_edge(*cmg_edge[0:2])
-        
+    
     # Add edges
-    for variable in get_source_node_of_variable.keys():
-        source = get_source_node_of_variable[variable]
-        for destination in get_destination_nodes_of_variable[variable]:
+    for source in SFG.nodes():
+        variable = source.get_outgoing_variable()
+        if variable.name == 'I_D4':
+            pass
+        for destination in variable.get_destination_nodes():
             SFG.add_edge(source,destination,variable=variable)
 
     return SFG

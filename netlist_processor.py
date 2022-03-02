@@ -5,7 +5,7 @@ default_diode_model = {"IS": 1E-14,
 
 def process_netlist(netlist):
     # Read file
-    model_information = dict()
+    get_model_information = dict()
     with open(netlist) as netfile:
         lines = netfile.readlines()
 
@@ -18,7 +18,7 @@ def process_netlist(netlist):
         model_data = re.split('[ (),]', model_line)[1:]
         # model_data = model_line.split()[1:]
         model_name = model_data[0]
-        model_information[model_name] = dict()
+        get_model_information[model_name] = dict()
         model_component = model_data[1]
         if model_component == "D":
             diode_model = default_diode_model.copy()
@@ -27,10 +27,10 @@ def process_netlist(netlist):
                     parameter_name, value = re.split('=', model_data_i)
                     diode_model[parameter_name] = float(value)
             # RS=5
-            model_information[model_name] = diode_model.copy()
+            get_model_information[model_name] = diode_model.copy()
 
     # Assign models to elements and delete model information if applicable
-    get_model = dict()
+    get_model_name = dict()
     ## Diodes
     i_diode_lines = [i for i, line in enumerate(lines) if line[0].casefold() == "d"]
     for i_diode_line in i_diode_lines:
@@ -39,7 +39,7 @@ def process_netlist(netlist):
         diode_name = diode_data[0]
         diode_model_name = diode_data[3]
         # Assign diode models to diodes
-        get_model[diode_name] = diode_model_name
+        get_model_name[diode_name] = diode_model_name
         # Delete diode model information for compatibility with lcapy
         new_line = " ".join(diode_data[:-1]) + "\n"
         lines[i_diode_line] = new_line
@@ -48,5 +48,5 @@ def process_netlist(netlist):
     
 
     new_netlist = "".join(lines)
-    element_models = (model_information, get_model)
+    element_models = (get_model_information, get_model_name)
     return new_netlist, element_models
