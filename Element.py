@@ -1,34 +1,53 @@
 import sympy
 
 class Element:
-    def __init__(self,name):
+    _s = sympy.symbols('s')
+
+    def __init__(self,element_cct):
+        name = element_cct.name
         self.voltage_variable = sympy.symbols(f'V_{name}')
         self.current_variable = sympy.symbols(f'I_{name}')
         self.voltage_variable = variable(f'V_{name}')
         self.current_variable = variable(f'I_{name}')
-        self.element_parameter = sympy.symbols(name)
+        try:
+            element_param = element_cct.explicit_args[0]
+        except IndexError:
+            element_param = name
+        try:
+            self.element_parameter = float(element_param)
+        except ValueError:
+            self.element_parameter = sympy.symbols(element_param,positive=True)
 
     def get_function(self,is_in_normal_tree):
         if is_in_normal_tree:
             return self.function_in_normal_tree
         else: return self.function_in_tree_links
+
+    def get_linear_gain(self,is_in_normal_tree):
+        if is_in_normal_tree:
+            return self.linear_gain_in_normal_tree
+        else: return self.linear_gain_in_tree_links
     
     def get_variable(self,variable_type):
         if variable_type == 'Voltage':
             return self.voltage_variable
         elif variable_type == 'Current':
             return self.current_variable
+        elif variable_type == 'Controlling':
+            return self.controlling_variable
 
 class IndependentSourceElement(Element):
-    def __init__(self,name):
-        super().__init__(name)
+    def __init__(self,element_cct):
+        super().__init__(element_cct)
         self.function_in_normal_tree = None
         self.function_in_tree_links = None
 
 class VCVS(Element): # Voltage Controlled Voltage Source (E)
-    def __init__(self,name):
-        super().__init__(name)
+    def __init__(self,element_cct):
+        super().__init__(element_cct)
+        self.controlling_variable = sympy.symbols(f'V_{element_cct.name}_ctrl')
         self.function_in_normal_tree = 'sum'
+        self.linear_gain_in_normal_tree = self.element_parameter
     
     def set_summation_node(self,summation_node):
         self.summation_node = summation_node
@@ -37,9 +56,11 @@ class VCVS(Element): # Voltage Controlled Voltage Source (E)
         return self.summation_node
 
 class VCCS(Element): # Voltage Controlled Current Source (G)
-    def __init__(self,name):
-        super().__init__(name)
+    def __init__(self,element_cct):
+        super().__init__(element_cct)
+        self.controlling_variable = sympy.symbols(f'V_{element_cct.name}_ctrl')
         self.function_in_tree_links = 'sum'
+        self.linear_gain_in_tree_links = self.element_parameter
     
     def set_summation_node(self,summation_node):
         self.summation_node = summation_node
@@ -48,29 +69,37 @@ class VCCS(Element): # Voltage Controlled Current Source (G)
         return self.summation_node
 
 class Capacitor(Element):
-    def __init__(self,name):
-        super().__init__(name)
+    def __init__(self,element_cct):
+        super().__init__(element_cct)
         t = sympy.symbols('t')
         input_variable_1 = sympy.symbols(f'x_1')
         self.function_in_normal_tree = sympy.Integral(input_variable_1/self.element_parameter,t)
+        self.function_in_tree_links = sympy.Derivative(input_variable_1*self.element_parameter,t)
+        self.linear_gain_in_normal_tree = 1/(self.element_parameter*self._s)
+        self.linear_gain_in_tree_links = self.element_parameter*self._s
 
 class Inductor(Element):
-    def __init__(self,name):
-        super().__init__(name)
+    def __init__(self,element_cct):
+        super().__init__(element_cct)
         t = sympy.symbols('t')
         input_variable_1 = sympy.symbols(f'x_1')
+        self.function_in_normal_tree = sympy.Derivative(input_variable_1*self.element_parameter,t)
         self.function_in_tree_links = sympy.Integral(input_variable_1/self.element_parameter,t)
+        self.linear_gain_in_normal_tree = self.element_parameter*self._s
+        self.linear_gain_in_tree_links = 1/(self.element_parameter*self._s)
 
 class Resistor(Element):
-    def __init__(self,name):
-        super().__init__(name)
+    def __init__(self,element_cct):
+        super().__init__(element_cct)
         input_variable_1 = sympy.symbols(f'x_1')
         self.function_in_normal_tree = self.element_parameter*input_variable_1
         self.function_in_tree_links = input_variable_1/self.element_parameter
+        self.linear_gain_in_normal_tree = self.element_parameter
+        self.linear_gain_in_tree_links = 1/self.element_parameter
 
 class Diode(Element):
-    def __init__(self,name,model_information):
-        super().__init__(name)
+    def __init__(self,element_cct,model_information):
+        super().__init__(element_cct)
         # self.model_information = model_information
         V_T = 26E-3
         IS = model_information['IS']
@@ -80,8 +109,8 @@ class Diode(Element):
         self.function_in_tree_links = IS*(sympy.E**(input_variable_1/nV_T)-1)
 
 class Mosfet(Element):
-    def __init__(self,name):
-        super().__init__(name)
+    def __init__(self,element_cct):
+        super().__init__(element_cct)
         self.function_in_normal_tree = None
         self.function_in_tree_links = None
 

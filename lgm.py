@@ -29,7 +29,7 @@ def weighted_edges(cct,cmg):
     for edge in edge_list:
         element_name = edge[3]['name']
         element = cct.elements[element_name]
-        component = element.classname
+        component = element.classname.upper()
         # component_elements[component].append(element_name)
         weight = components_prioritized.index(component) + 1
         # Add attribute weight to edge:

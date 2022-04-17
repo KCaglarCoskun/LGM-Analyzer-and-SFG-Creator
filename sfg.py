@@ -25,8 +25,8 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
     voltage_controlled_source_components = {'E','G'}
     # implemented_components = {'V','E','C','R','D','L','I'}
     implemented_components = {'V','C','R','D','L','I'}
-    not_expected_on_normal_tree = {'L','I'}
-    not_expected_on_tree_links = {'V','E','C'}
+    not_expected_on_normal_tree = {'I','G'}
+    not_expected_on_tree_links = {'V','E'}
     element_names_in_normal_tree = {edge[2]['name'] for edge in normal_tree.edges(data=True)}
     element_names_in_tree_links = {edge[2]['name']
                                    for edge in cmg.edges(data=True)
@@ -55,7 +55,7 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
     for cmg_edge in cmg.edges:
         name = cmg.edges[cmg_edge]['name']
         element_cct = cct.elements[name]
-        component = element_cct.classname
+        component = element_cct.classname.upper()
         # if component not in implemented_components:
         #     # raise Exception(f"Component {component} not implemented")
         #     continue
@@ -124,18 +124,19 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
             else:
             # Add nodes and edges for negative voltage variables
                 add_minus_1_node(SFG,node,e_voltage_variable)
+        # TODO: Add gain if gain is not 1
 
     for cmg_edge in cmg.edges:
         name = cmg.edges[cmg_edge]['name']
         oriented_edge = voltage_orientation_of_element[name]
         element_cct = cct.elements[name]
-        element = element_of_element_cct[element_cct]
-        component = element_cct.classname
+        component = element_cct.classname.upper()
         if component in source_components:
             continue
         if component not in implemented_components:
             # raise Exception(f"Component {component} not implemented")
             continue
+        element = element_of_element_cct[element_cct]
         is_in_normal_tree = name in element_names_in_normal_tree
         # Add nodes for compatibility equations (KVL)
         if not is_in_normal_tree:
@@ -185,8 +186,9 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
 
             for kcl_element_name in element_names_in_tree_links:
                 kcl_element_edge = voltage_orientation_of_element[kcl_element_name]
-                kcl_element = cct.elements[kcl_element_name]
-                kcl_component = kcl_element.classname
+                kcl_element_cct = cct.elements[kcl_element_name]
+                kcl_element = element_of_element_cct[kcl_element_cct]
+                kcl_component = kcl_element_cct.classname.upper()
                 if kcl_element_edge[0] in positive_side_nodes and kcl_element_edge[1] in negative_side_nodes:
                     same_orientation = True
                 elif kcl_element_edge[0] in negative_side_nodes and kcl_element_edge[1] in positive_side_nodes:
@@ -196,21 +198,17 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
                 if kcl_component in components_with_reverse_voltage_current_orientation:
                     same_orientation = not same_orientation
                 if same_orientation:
-                    negative_current_elements.append(kcl_element_name)
+                    negative_current_elements.append(kcl_element)
                 else:
-                    positive_current_elements.append(kcl_element_name)
+                    positive_current_elements.append(kcl_element)
 
             # Add destinations for positive current variables
-            for positive_current_element_name in positive_current_elements:
-                positive_current_element_cct = cct.elements[positive_current_element_name]
-                positive_current_element = element_of_element_cct[positive_current_element_cct]
+            for positive_current_element in positive_current_elements:
                 positive_current_variable = positive_current_element.get_variable('Current')
                 positive_current_variable.add_to_destination_nodes(kcl_node)
                 
             # Add nodes and edges for negative current variables
-            for negative_current_element_name in negative_current_elements:
-                negative_current_element_cct = cct.elements[negative_current_element_name]
-                negative_current_element = element_of_element_cct[negative_current_element_cct]
+            for negative_current_element in negative_current_elements:
                 negative_current_variable = negative_current_element.get_variable('Current')
                 add_minus_1_node(SFG,kcl_node,negative_current_variable)
 
@@ -219,8 +217,6 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models):
     # Add edges
     for source in SFG.nodes():
         variable = source.get_outgoing_variable()
-        if variable.name == 'I_D4':
-            pass
         for destination in variable.get_destination_nodes():
             SFG.add_edge(source,destination,variable=variable)
 
