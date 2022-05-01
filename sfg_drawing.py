@@ -112,14 +112,14 @@ def set_node_labels(
     if system_to_canonical:
         for node_key in SFG.nodes():
             node_name = str(node_key)
-            if node_name in io_nodes:
-                n_underscore = node_name.count('_')
-                if n_underscore:
-                    node_name = node_name.replace('_','_{')
-                    node_name = node_name + '}'*n_underscore
-                    node_labels[node_key] = {'label':f'${node_name}$'}
-                else:
-                    node_labels[node_key] = {'label':node_name}
+            # if node_name in io_nodes:
+            n_underscore = node_name.count('_')
+            if n_underscore:
+                node_name = node_name.replace('_','_{')
+                node_name = node_name + '}'*n_underscore
+                node_labels[node_key] = {'label':f'${node_name}$'}
+            else:
+                node_labels[node_key] = {'label':node_name}
     else:
         for node_key in SFG.nodes():
             symbol_name = str(node_key)
