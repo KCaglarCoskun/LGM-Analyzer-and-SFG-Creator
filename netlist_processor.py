@@ -32,13 +32,12 @@ def process_netlist(netlist):
         opamp_negative_input = opamp_data[1]
         opamp_positive_input = opamp_data[2]
         opamp_output = opamp_data[3]
-        # The below gets the opamp gain information, but I set it to infinity
+        # The below gets the opamp gain information
+        # I previously tried to set gain to 'inf', but it creates problems with simplification
         opamp_model_infos = opamp_data[5:]
         for opamp_model_info in opamp_model_infos:
             if opamp_model_info[0:3].casefold() == 'aol':
                 opamp_gain_str = opamp_model_info[4:]
-        # opamp_gain_str = 'inf'
-        # opamp_gain_str = 'A'
         e_line = f'E{opamp_name} {opamp_output} 0 {opamp_positive_input} {opamp_negative_input} {opamp_gain_str}\n'
         lines[i_opamp_line] = e_line
 
@@ -70,12 +69,30 @@ def process_netlist(netlist):
         diode_model_name = diode_data[3]
         # Assign diode models to diodes
         get_model_name[diode_name] = diode_model_name
-        # Delete diode model information for compatibility with lcapy
-        new_line = ' '.join(diode_data[:-1]) + '\n'
-        lines[i_diode_line] = new_line
+        # Delete data that is unsupported by lcapy
+        del diode_data[3] # Delete diode model information
+        # Recreate diode line
+        lines[i_diode_line] = ' '.join(diode_data) + '\n'
+    ## Mosfets
+    i_mosfet_lines = [i for i, line in enumerate(lines) if line[0].casefold() == 'm']
+    for i_mosfet_line in i_mosfet_lines:
+        mosfet_line = lines[i_mosfet_line][:-1]
+        mosfet_data = re.split(' ', mosfet_line)
+        mosfet_name = mosfet_data[0]
+        mosfet_model_name = mosfet_data[-1]
+        # Assign mosfet models to mosfets
+        get_model_name[mosfet_name] = mosfet_model_name
+        # Delete data that is unsupported by lcapy
+        del mosfet_data[-1] # Delete mosfet model information
+        if len(mosfet_data) == 5: # If mosfet is of type nmos4 or pmos4
+            del mosfet_data[4] # Delete bulk node information
+        # Recreate mosfet line
+        lines[i_mosfet_line] = ' '.join(mosfet_data) + '\n'
 
     ## Add resistors in the diode models
     
+    # Delete other information
+    lines = [line for line in lines if line[0] != '.']
 
     new_netlist = ''.join(lines)
     element_models = (get_model_information, get_model_name)

@@ -35,6 +35,12 @@ class Element:
             return self.current_variable
         elif variable_type == 'Controlling':
             return self.controlling_variable
+    
+    def set_elemental_node(self,elemental_node):
+        self.elemental_node = elemental_node
+    
+    def get_elemental_node(self):
+        return self.elemental_node
 
 class IndependentSourceElement(Element):
     def __init__(self,element_cct):
@@ -48,12 +54,6 @@ class VCVS(Element): # Voltage Controlled Voltage Source (E)
         self.controlling_variable = sympy.symbols(f'V_{element_cct.name}_ctrl')
         self.function_in_normal_tree = 'sum'
         self.linear_gain_in_normal_tree = self.element_parameter
-    
-    def set_summation_node(self,summation_node):
-        self.summation_node = summation_node
-    
-    def get_summation_node(self):
-        return self.summation_node
 
 class VCCS(Element): # Voltage Controlled Current Source (G)
     def __init__(self,element_cct):
@@ -61,12 +61,6 @@ class VCCS(Element): # Voltage Controlled Current Source (G)
         self.controlling_variable = sympy.symbols(f'V_{element_cct.name}_ctrl')
         self.function_in_tree_links = 'sum'
         self.linear_gain_in_tree_links = self.element_parameter
-    
-    def set_summation_node(self,summation_node):
-        self.summation_node = summation_node
-    
-    def get_summation_node(self):
-        return self.summation_node
 
 class Capacitor(Element):
     def __init__(self,element_cct):

@@ -25,4 +25,4 @@ run("pdflatex ./test.tex")
 
 ### DRAWING
 # lgm_drawing.draw_circuit(cct)
-# lgm_drawing.draw_normal_tree(normal_tree.copy())
+# lgm_drawing.draw_normal_tree(normal_tree.copy(),cmg)
