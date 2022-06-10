@@ -199,3 +199,22 @@ def draw_linear_sfg(
     with open(f'{filename}.tex', 'w') as f:
         f.write(texcode)
     run(f'pdflatex ./{filename}.tex')
+
+def print_tf(
+    SFG,
+    round_off = False,
+    symbol_equivalences = None,
+    symbol_limits = None,
+    symbol_values = None,
+    limit_at_intermediate = False
+):
+    gain = list(SFG.edges(data=True))[0][2]['gain']
+    expression = poly_canonical(
+        gain,
+        round_off = round_off,
+        symbol_equivalences = symbol_equivalences,
+        symbol_limits = symbol_limits,
+        symbol_values = symbol_values,
+        limit_at_intermediate = limit_at_intermediate
+    )
+    print(expression)
