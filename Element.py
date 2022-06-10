@@ -5,8 +5,6 @@ class Element:
 
     def __init__(self,element_cct):
         name = element_cct.name
-        self.voltage_variable = sympy.symbols(f'V_{name}')
-        self.current_variable = sympy.symbols(f'I_{name}')
         self.voltage_variable = variable(f'V_{name}')
         self.current_variable = variable(f'I_{name}')
         try:
@@ -94,7 +92,6 @@ class Resistor(Element):
 class Diode(Element):
     def __init__(self,element_cct,model_information):
         super().__init__(element_cct)
-        # self.model_information = model_information
         V_T = 26E-3
         IS = model_information['IS']
         nV_T = V_T*model_information['N']
@@ -103,10 +100,20 @@ class Diode(Element):
         self.function_in_tree_links = IS*(sympy.E**(input_variable_1/nV_T)-1)
 
 class Mosfet(Element):
-    def __init__(self,element_cct):
+    def __init__(self,element_cct,model_information):
         super().__init__(element_cct)
+        self.voltage_variable = variable(f'V_{element_cct.name}_DS')
+        self.current_variable = variable(f'I_{element_cct.name}_DS')
+        # Setting W and L below is a hack. Try to fix this when version 1.5 of lcapy becomes public.
+        w = sympy.S(50e-6)
+        l = sympy.S(0.5e-6)
+        kp = model_information['KP']
+        mylambda = model_information['LAMBDA']
+        Vth = model_information['VTO']
+        input_variable_1 = sympy.symbols(f'x_1') # V_DS
+        input_variable_2 = sympy.symbols(f'x_2') # V_GS
         self.function_in_normal_tree = None
-        self.function_in_tree_links = None
+        self.function_in_tree_links = (kp/2)*(w/l)*((input_variable_2 - Vth)**2)*(1 + mylambda * input_variable_1)
 
 class variable(sympy.Symbol):
     # sympy.Symbol objects don't have an __init__ but a __new__. Therefore,

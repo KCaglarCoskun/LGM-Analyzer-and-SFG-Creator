@@ -1,7 +1,12 @@
 import re
+import sympy
 
 default_diode_model = {'IS': 1E-14,
                        'N': 1}
+default_mosfet_model = {'LEVEL': 1,
+                       'KP': 2E-5,
+                       'LAMBDA': 0,
+                       'VTO': 0,}
 
 def process_netlist(netlist):
     # Read file
@@ -54,9 +59,22 @@ def process_netlist(netlist):
             for model_data_i in model_data:
                 if '=' in model_data_i:
                     parameter_name, value = re.split('=', model_data_i)
-                    diode_model[parameter_name] = float(value)
+                    try:
+                        diode_model[parameter_name] = float(value)
+                    except:
+                        diode_model[parameter_name] = sympy.S(value)
             # RS=5
             get_model_information[model_name] = diode_model.copy()
+        if model_component in {'NMOS','PMOS'}:
+            mosfet_model = default_mosfet_model.copy()
+            for model_data_i in model_data:
+                if '=' in model_data_i:
+                    parameter_name, value = re.split('=', model_data_i)
+                    try:
+                        mosfet_model[parameter_name] = float(value)
+                    except:
+                        mosfet_model[parameter_name] = sympy.S(value)
+            get_model_information[model_name] = mosfet_model.copy()
 
     # Assign models to elements and delete model information if applicable
     get_model_name = dict()
@@ -79,12 +97,18 @@ def process_netlist(netlist):
         mosfet_line = lines[i_mosfet_line][:-1]
         mosfet_data = re.split(' ', mosfet_line)
         mosfet_name = mosfet_data[0]
-        mosfet_model_name = mosfet_data[-1]
-        # Assign mosfet models to mosfets
-        get_model_name[mosfet_name] = mosfet_model_name
-        # Delete data that is unsupported by lcapy
-        del mosfet_data[-1] # Delete mosfet model information
-        if len(mosfet_data) == 5: # If mosfet is of type nmos4 or pmos4
+        if mosfet_data[4] in get_model_information.keys(): # mosfet type is without bulk (such as nmos and pmos)
+            mosfet_model_name = mosfet_data[4]
+            # Assign mosfet models to mosfets
+            get_model_name[mosfet_name] = mosfet_model_name
+            # Delete data that is unsupported by lcapy
+            del mosfet_data[4:] # Delete mosfet model information and everything after that
+        else: # mosfet type is with bulk (such as nmos4 and pmos4)
+            mosfet_model_name = mosfet_data[5]
+            # Assign mosfet models to mosfets
+            get_model_name[mosfet_name] = mosfet_model_name
+            # Delete data that is unsupported by lcapy
+            del mosfet_data[5:] # Delete mosfet model information and everything after that
             del mosfet_data[4] # Delete bulk node information
         # Recreate mosfet line
         lines[i_mosfet_line] = ' '.join(mosfet_data) + '\n'

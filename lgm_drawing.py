@@ -37,7 +37,7 @@ def label_to_headlabel(graph):
     edge_list = list(graph.edges(data=True,keys=True))
     for node1, node2, key, atts in edge_list:
         element_label = atts['label']
-        del graph[node1][node2][key]['label']
+        # del graph[node1][node2][key]['label']
         graph[node1][node2][key]['headlabel'] = f"""<
 <table border="0" cellborder="0">
     <tr>

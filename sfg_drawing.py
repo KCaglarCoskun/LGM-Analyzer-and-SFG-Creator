@@ -14,14 +14,18 @@ def set_edge_labels(SFG):
     for edge_key in edge_variables:
         symbol = edge_variables[edge_key]
         symbol_name = str(symbol)
-        if symbol_name[0] == "-":
+        if symbol_name[0] in {'-','('}:
             underscore_position = 4
         else:
             underscore_position = 3
         symbol_name = symbol_name[:underscore_position] + "_" + symbol_name[underscore_position:]
-        symbol_name = symbol_name.replace("_","_{")
-        symbol_name = symbol_name + "}}"
-        edge_labels[edge_key] = {"label":f"${symbol_name}$"}
+        n_underscore = symbol_name.count('_')
+        if n_underscore:
+            symbol_name = symbol_name.replace('_','_{')
+            symbol_name = symbol_name + '}'*n_underscore
+            edge_labels[edge_key] = {'label':f'${symbol_name}$'}
+        else:
+            edge_labels[edge_key] = {'label':symbol_name}
     nx.set_edge_attributes(SFG,edge_labels)
     return
 
