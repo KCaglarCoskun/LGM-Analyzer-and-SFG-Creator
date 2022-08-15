@@ -61,15 +61,15 @@ def get_linear_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
 
         # Add nodes for elemental equations
         if is_in_normal_tree:
-            primary_variable = element.get_variable('Voltage')
-            secondary_variable = element.get_variable('Current')
+            primary_variable = element.voltage_variable
+            secondary_variable = element.current_variable
         else:
-            primary_variable = element.get_variable('Current')
-            secondary_variable = element.get_variable('Voltage')
+            primary_variable = element.current_variable
+            secondary_variable = element.voltage_variable
         
         destination_node = primary_variable
         if component in source_components:
-            source_node = element.get_variable('Controlling')
+            source_node = element.controlling_variable
         else:
             source_node = secondary_variable
         
@@ -79,7 +79,7 @@ def get_linear_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
         elif (not is_in_normal_tree) and (component in not_expected_on_tree_links):
             raise Exception(f"Component {component} not expected on tree links")
 
-        gain = element.get_linear_gain(is_in_normal_tree)
+        gain = element.linear_gain
         SFG.add_edge(source_node,destination_node,gain=gain)
 
         if component in voltage_controlled_source_components:
@@ -87,7 +87,7 @@ def get_linear_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
 
     for element_cct in voltage_controlled_element_ccts:
         element = element_of_element_cct[element_cct]
-        destination_node = element.get_variable('Controlling')
+        destination_node = element.controlling_variable
         controlling_nodes = element_cct.nodenames[2:]
         path = list(nx.all_simple_paths(normal_tree, source=controlling_nodes[0], target=controlling_nodes[1]))[0]
         for i, first_node in enumerate(path[:-1]):
@@ -96,7 +96,7 @@ def get_linear_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
             e_name = normal_tree.edges[e_edge]['name']
             e_element_cct = cct.elements[e_name]
             e_element = element_of_element_cct[e_element_cct]
-            source_node = e_element.get_variable('Voltage')
+            source_node = e_element.voltage_variable
             if e_edge == voltage_orientation_of_element[e_name]:
                 SFG.add_edge(source_node,destination_node,gain=1)
             else:
@@ -113,7 +113,7 @@ def get_linear_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
         is_in_normal_tree = name in element_names_in_normal_tree
         # Add nodes for compatibility equations (KVL)
         if not is_in_normal_tree:
-            secondary_variable = element.get_variable('Voltage')
+            secondary_variable = element.voltage_variable
             kvl_destination_node = secondary_variable
             # Find edges in cycle
             ## Add edge to normal tree
@@ -129,7 +129,7 @@ def get_linear_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
                 cycle_element_name = multi_normal_tree.edges[cycle_element_edge]['name']
                 cycle_element_cct = cct.elements[cycle_element_name]
                 cycle_element = element_of_element_cct[cycle_element_cct]
-                kvl_source_node = cycle_element.get_variable('Voltage')
+                kvl_source_node = cycle_element.voltage_variable
                 if cycle_element_edge[0:2] == voltage_orientation_of_element[cycle_element_name]:
                     SFG.add_edge(kvl_source_node,kvl_destination_node,gain= 1)
                 else:
@@ -137,7 +137,7 @@ def get_linear_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
                     
         # Add nodes for continuity equations (KCL)
         else: # if is_in_normal_tree:
-            secondary_variable = element.get_variable('Current')
+            secondary_variable = element.current_variable
             kcl_destination_node = secondary_variable
             
             # remove main edge from normal tree
@@ -169,20 +169,20 @@ def get_linear_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph):
 
             # Add destinations for positive current variables
             for positive_current_element in positive_current_elements:
-                kcl_source_node = positive_current_element.get_variable('Current')
+                kcl_source_node = positive_current_element.current_variable
                 SFG.add_edge(kcl_source_node,kcl_destination_node,gain= 1)
                 
             # Add nodes and edges for negative current variables
             for negative_current_element in negative_current_elements:
-                kvl_source_node = negative_current_element.get_variable('Current')
+                kvl_source_node = negative_current_element.current_variable
                 SFG.add_edge(kvl_source_node,kcl_destination_node,gain=-1)
             
             normal_tree_for_KCL.add_edge(*cmg_edge[0:2])
     
     # Add edges
     # for source in SFG.nodes():
-    #     variable = source.get_outgoing_variable()
-    #     for destination in variable.get_destination_nodes():
+    #     variable = source.outgoing_variable
+    #     for destination in variable.destination_nodes:
     #         SFG.add_edge(source,destination,variable=variable)
 
     return SFG

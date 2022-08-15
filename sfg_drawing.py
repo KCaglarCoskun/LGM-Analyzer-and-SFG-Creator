@@ -18,7 +18,7 @@ def set_edge_labels(SFG):
             underscore_position = 4
         else:
             underscore_position = 3
-        symbol_name = symbol_name[:underscore_position] + "_" + symbol_name[underscore_position:]
+        symbol_name = symbol_name[:underscore_position] + '_' + symbol_name[underscore_position:]
         n_underscore = symbol_name.count('_')
         if n_underscore:
             symbol_name = symbol_name.replace('_','_{')
@@ -31,25 +31,30 @@ def set_edge_labels(SFG):
 
 def set_node_labels(SFG:nx.MultiDiGraph):
     components = {'V','E','H','C','R','D','M','L','F','G','I'}
-    node_functions = nx.get_node_attributes(SFG,'fun')
     node_labels = dict()
-    for node_key in node_functions:
-        function = node_functions[node_key]
-        if function == None:
-            node_labels[node_key] = {"label":"input"}
-        elif function == "sum":
-            node_labels[node_key] = {"label":r"$\sum$"}
-        elif hasattr(function, "free_symbols"): # If function is a sympy object
+    for node in SFG.nodes():
+        function = node.function
+        if function == 'input':
+            node_labels[node] = {'label':'input'}
+        elif function == 'output':
+            node_labels[node] = {'label':'output'}
+        elif isinstance(function,sympy.Number): # This is true for both sympy numbers and sympy floats
+            node_labels[node] = {'label':function}
+        elif function == 'sum':
+            node_labels[node] = {'label':r'$\sum$'}
+        elif isinstance(function,sympy.Symbol): #function.name == 'x_1':
+            node_labels[node] = {'label':f'${sympy.latex(function)}$'}
+        elif hasattr(function, 'free_symbols'): # If function is a sympy object
             new_function = function.copy()
             for symbol in function.free_symbols:
                 if isinstance(symbol,sympy.core.symbol.Symbol):
                     if symbol.name[0] in components:
-                        new_name = symbol.name[:1] + "_" + symbol.name[1:]
+                        new_name = symbol.name[:1] + '_' + symbol.name[1:]
                         new_symbol = sympy.symbols(new_name)
                         new_function = new_function.subs(symbol,new_symbol)
-            node_labels[node_key] = {"label":f"${sympy.latex(printM(new_function,3))}$"}
+            node_labels[node] = {'label':f'${sympy.latex(printM(new_function,3))}$'}
         else:
-            raise Exception(f"No label could be assigned to node: {node_key}")
+            raise Exception(f'No label could be assigned for function: {function}')
     nx.set_node_attributes(SFG,node_labels)
 
 def del_unnecessary_attributes(SFG):
@@ -84,7 +89,7 @@ def draw_sfg(
     p = nx.drawing.nx_pydot.to_pydot(SFG)
     # print(help(p.write))
     # print(p.to_string())
-    # texcode = dot2tex.dot2tex(p.to_string(),format='tikz',texmode='raw',crop=True,tikzedgelabels=True,edgeoptions="every node/.style={fill=white}")
+    # texcode = dot2tex.dot2tex(p.to_string(),format='tikz',texmode='raw',crop=True,tikzedgelabels=True,edgeoptions='every node/.style={fill=white}')
     texcode = dot2tex.dot2tex(
         p.to_string(),
         format='tikz',
@@ -99,3 +104,43 @@ def draw_sfg(
     with open(f'{filename}.tex', 'w') as f:
         f.write(texcode)
     run(f'pdflatex ./{filename}.tex')
+
+def draw_SFGs_for_inspection(SFGs):
+    # cm = 1/2.54
+    # fig, ax = plt.subplots(1,figsize=(20*cm,20*cm))
+    # plt.rcParams['text.usetex'] = True
+    # plt.rcParams['font.family'] = 'serif'
+    # plt.rcParams['font.serif'] = ['Times New Roman']
+    
+    SFG_original = SFGs[0].copy()
+    set_edge_labels(SFG_original)
+    set_node_labels(SFG_original)
+    del_unnecessary_attributes(SFG_original)
+
+    # p = nx.drawing.nx_pydot.to_pydot(SFG_original)
+    # pos_pre=nx.nx_pydot.graphviz_layout(p)
+    # D_bytes = p.create_dot(prog='dot')
+    # Unique string decoded from these bytes with the preferred locale encoding
+    # D = str(D_bytes, encoding=getpreferredencoding())
+    # f = open("demofile3.txt", "w")
+    # f.write(D)
+    # f = open("demofile3.txt", "r")
+
+    node_to_label = dict()
+    for inode, node in enumerate(SFG_original.nodes()):
+        label = f'node_{inode}'
+        node_to_label[node] = label
+    SFG_labeled = nx.relabel_nodes(SFG_original, node_to_label)
+    pos_pre_with_label=nx.nx_pydot.graphviz_layout(SFG_labeled)
+    pos_pre = {node:pos_pre_with_label[label] for node, label in node_to_label.items()}
+
+    # pos_pre=nx.nx_pydot.graphviz_layout(SFG_original)
+    # pos=sfg.drawing_functions.normalize_pos(nx.nx_pydot.graphviz_layout(SFGs[sfg_name]))
+    # pos_pre = nx.nx_pydot.pydot_layout(SFG_original, prog='dot')
+    for i_SFG, SFG in enumerate(SFGs):
+        filename = f"inspect_sfg_{i_SFG}"
+        draw_sfg(SFG,filename=filename,pos=pos_pre,round_off=3)
+
+        # fig.savefig(f"{FG_name}.pdf", bbox_inches='tight',pad_inches=0)
+        # fig.savefig(f"inspect_SFG_{i_SFG}.png", bbox_inches='tight',pad_inches=0, dpi=300)
+        # ax.cla()

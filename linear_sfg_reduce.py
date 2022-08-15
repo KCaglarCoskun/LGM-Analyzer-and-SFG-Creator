@@ -28,8 +28,8 @@ def remove_reflexive(SFG,SFGs):
         node1, node2, key = edge
         if node1 == node2:
             gain = SFG.get_edge_data(*edge)['gain']
-            predecessor_dict = {predecessor:gain_dict['gain']
-                                for predecessor, _, gain_dict in SFG.in_edges(node1,data=True)
+            predecessor_dict = {predecessor:data_dict['gain']
+                                for predecessor, _, data_dict in SFG.in_edges(node1,data=True)
                                 if predecessor != node1}
             for predecessor in predecessor_dict:
                 new_gain = predecessor_dict[predecessor]/(1-gain)
@@ -37,7 +37,7 @@ def remove_reflexive(SFG,SFGs):
             SFG.remove_edge(*edge)
             SFGs[f'sfg{len(SFG.nodes())}_loop_{len(edges)-i_edge}']=SFG.copy()
 
-def reduce_sfg(SFG,input_nodes,output_nodes):
+def reduce_linear_sfg(SFG,input_nodes,output_nodes):
     nInputs = len(input_nodes)
     nOutputs = len(output_nodes)
     nodes_to_remove = len(SFG.nodes()) - (nInputs + nOutputs)
