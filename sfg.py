@@ -4,14 +4,12 @@ from . import Element
 
 def add_minus_1_node(SFG,node,plus_1_variable):
     if plus_1_variable.minus_1_variable == None:
-        minus_1_node = Element.node('Minus 1')
         minus_1_function = -plus_1_variable
+        minus_1_variable = Element.variable(f'-{plus_1_variable.name}')
+        minus_1_node = Element.node('Minus 1',minus_1_function,minus_1_variable)
         plus_1_variable.add_to_destination_nodes(minus_1_node)
         minus_1_node.add_incoming_var(plus_1_variable)
-        minus_1_variable = Element.variable(f'-{plus_1_variable.name}')
         # Add source and destination for - variables
-        minus_1_node.outgoing_variable = minus_1_variable
-        minus_1_node.function = minus_1_function
         SFG.add_node(minus_1_node)
         plus_1_variable.minus_1_variable = minus_1_variable
     else:
@@ -34,7 +32,7 @@ def add_voltage_summation_graph_part(summing_node,nodes_of_voltage,SFG,normal_tr
         # Add nodes and edges for negative voltage variables
             add_minus_1_node(SFG,summing_node,e_voltage_variable)
 
-def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, output_var):
+def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, output_var,variable_ranges = None):
     SFG = nx.MultiDiGraph()
     components_with_reverse_voltage_current_orientation = {'V'}
     source_components = {'V','E','H','F','G','I'}
@@ -78,23 +76,23 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
             # raise Exception(f"Component {component} not implemented")
             continue
         if component in independent_source_components:
-            element = Element.IndependentSourceElement(element_cct,is_in_normal_tree)
+            element = Element.IndependentSourceElement(element_cct,is_in_normal_tree,variable_ranges = variable_ranges)
         elif component == 'E':
-            element = Element.VCVS(element_cct,is_in_normal_tree)
+            element = Element.VCVS(element_cct,is_in_normal_tree,variable_ranges = variable_ranges)
         elif component == 'C':
-            element = Element.Capacitor(element_cct,is_in_normal_tree)
+            element = Element.Capacitor(element_cct,is_in_normal_tree,variable_ranges = variable_ranges)
         elif component == 'R':
-            element = Element.Resistor(element_cct,is_in_normal_tree)
+            element = Element.Resistor(element_cct,is_in_normal_tree,variable_ranges = variable_ranges)
         elif component == 'D':
             model_information = get_model_information[get_model_name[name]]
-            element = Element.Diode(element_cct,is_in_normal_tree,model_information)
+            element = Element.Diode(element_cct,is_in_normal_tree,model_information,variable_ranges = variable_ranges)
         elif component == 'M':
             model_information = get_model_information[get_model_name[name]]
-            element = Element.Mosfet(element_cct,is_in_normal_tree,model_information)
+            element = Element.Mosfet(element_cct,is_in_normal_tree,model_information,variable_ranges = variable_ranges)
         elif component == 'L':
-            element = Element.Inductor(element_cct,is_in_normal_tree)
+            element = Element.Inductor(element_cct,is_in_normal_tree,variable_ranges = variable_ranges)
         elif component == 'G':
-            element = Element.VCCS(element_cct,is_in_normal_tree)
+            element = Element.VCCS(element_cct,is_in_normal_tree,variable_ranges = variable_ranges)
         element_of_element_name[name] = element
         
         element.node.function = element.function
@@ -113,15 +111,12 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
         # TODO: Add gain if gain is not 1
 
     for element_cct in mosfet_element_ccts:
-        vgs_node = Element.node('VGS')
-        gate_and_source_nodes = element_cct.nodenames[1:3]
-        add_voltage_summation_graph_part(vgs_node,gate_and_source_nodes,SFG,normal_tree,element_of_element_name,voltage_orientated_edge_of_element)
-        vgs_node.function = 'sum'
-        SFG.add_node(vgs_node)
         element = element_of_element_name[element_cct.name]
         vgs_variable = element.gs_voltage_variable
-        vgs_node.outgoing_variable = vgs_variable
-        vgs_variable.add_to_destination_nodes(element.node)
+        vgs_node = Element.node('VGS','sum',vgs_variable)
+        gate_and_source_nodes = element_cct.nodenames[1:3]
+        add_voltage_summation_graph_part(vgs_node,gate_and_source_nodes,SFG,normal_tree,element_of_element_name,voltage_orientated_edge_of_element)
+        SFG.add_node(vgs_node)
 
     ### PROCESS KVL AND KCL EQUATIONS ###
     # The following multigraph is used to find cutsets for KCL equations.
@@ -141,18 +136,14 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
         # Add nodes for compatibility equations (KVL)
         if not is_in_normal_tree:
             secondary_variable = element.voltage_variable
-            kvl_node = Element.node('KVL')
-            kvl_node.function = 'sum'
-            kvl_node.outgoing_variable = secondary_variable
+            kvl_node = Element.node('KVL','sum',secondary_variable)
             SFG.add_node(kvl_node)
             add_voltage_summation_graph_part(kvl_node,oriented_edge,SFG,normal_tree,element_of_element_name,voltage_orientated_edge_of_element)
                     
         # Add nodes for continuity equations (KCL)
         else: # if is_in_normal_tree:
             secondary_variable = element.current_variable
-            kcl_node = Element.node('KCL')
-            kcl_node.function = 'sum'
-            kcl_node.outgoing_variable = secondary_variable
+            kcl_node = Element.node('KCL','sum',secondary_variable)
             SFG.add_node(kcl_node)
             
             # remove main edge from normal tree
@@ -202,9 +193,8 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
         output_var = element.voltage_variable
     elif var_type == 'Current':
         output_var = element.current_variable
-    out_node = Element.node('output')
+    out_node = Element.node('output','output',None)
     output_var.add_to_destination_nodes(out_node)
-    out_node.function = 'output'
     SFG.add_node(out_node)
 
     # Change functions of summation nodes to proper form, x1 + x2 + ...

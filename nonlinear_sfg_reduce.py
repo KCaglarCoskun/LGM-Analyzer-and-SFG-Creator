@@ -1,17 +1,26 @@
+import networkx as nx
 import copy
+from numpy import polynomial as P
 
-def merge_parallel(SFG,SFGs):
-    edges = list(SFG.edges(keys=True))
-    for i_edge, edge in enumerate(edges):
-        node1, node2, key = edge
-        if key > 0:
-            gain = SFG.get_edge_data(*edge)['gain']
-            SFG[node1][node2][0]['gain'] += gain
-            SFG.remove_edge(*edge)
-            SFGs[f'sfg{len(SFG.nodes())}_merge_{len(edges)-i_edge}']=SFG.copy()
+def polynomial_approximation(expr,variable_ranges = None):
+    deg = 10
+    symbol, = expr.free_symbols
+    if variable_ranges == None:
+        domain = [-1,1]
+    else:
+        domain=variable_ranges[symbol.name]
+    f = sympy.lambdify(symbol,expr)
+    # f_i = P.Chebyshev.interpolate(f,10,domain=variable_ranges[symbol.name])
+    order = deg + 1
+    xcheb = P.chebyshev.chebpts1(order)
+    x = P.polyutils.mapdomain(xcheb, [-1,1], domain)
+    y = f(x)
+    f_L = P.Legendre.fit(x,y,deg,domain=domain)
+    # p = f_i.convert(kind=P.Polynomial)
+    # return sympy.poly(f_i,symbol)
+    return f_L
 
-
-def remove_node(SFG,node):
+def remove_node(SFG: nx.MultiDiGraph,node):
     ## (predecessor_node)---incoming_var--->(node)---outgoing_var--->(successor_node)
     # incoming_var = list(node.incoming_vars.keys())[0]
     outgoing_var = node.outgoing_variable
@@ -24,33 +33,29 @@ def remove_node(SFG,node):
         for predecessor_node, incoming_var in predecessors_and_incoming_vars:
             incoming_var.destination_nodes.remove(node)
             incoming_var.destination_nodes.add(successor_node)
-            SFG.add_edge(predecessor_node,successor_node,variable=incoming_var)
+            if not SFG.has_edge(predecessor_node,successor_node):
+                SFG.add_edge(predecessor_node,successor_node,variable=incoming_var)
     SFG.remove_node(node)
 
 def remove_reflexive(SFG,SFGs):
-    edges = list(SFG.edges(keys=True))
-    for i_edge, edge in enumerate(edges):
-        node1, node2, key = edge
+    for edge in list(SFG.edges(keys=True)):
+        node1, node2, _ = edge
         if node1 == node2:
-            gain = SFG.get_edge_data(*edge)['gain']
-            predecessor_dict = {predecessor:gain_dict['gain']
-                                for predecessor, _, gain_dict in SFG.in_edges(node1,data=True)
-                                if predecessor != node1}
-            for predecessor in predecessor_dict:
-                new_gain = predecessor_dict[predecessor]/(1-gain)
-                SFG[predecessor][node1][key]['gain'] = new_gain
+            solution_list = sympy.solve(node1.function - node1.outgoing_variable, node1.outgoing_variable)
+            assert len(solution_list) == 1
+            solution = solution_list[0]
+            node1.function = solution
             SFG.remove_edge(*edge)
-            SFGs[f'sfg{len(SFG.nodes())}_loop_{len(edges)-i_edge}']=SFG.copy()
+            node1.outgoing_variable.destination_nodes.remove(node1)
+            SFGs.append(copy.deepcopy(SFG))
 
-def reduce_nonlinear_sfg(SFG,SFGs):
+def reduce_nonlinear_sfg(SFG,SFGs,variable_ranges = None):
     io_nodes = [node for node in SFG.nodes() if node.function in {'input','output'}]
     n_nodes_not_to_remove = len(io_nodes) + 1
     n_nodes_to_remove = len(SFG.nodes()) - n_nodes_not_to_remove
     print(f'\rSimplification progress: 0/{n_nodes_to_remove}',end='')
-    # remove_reflexive(SFG,SFGs)
+    remove_reflexive(SFG,SFGs)
     while len(SFG.nodes()) > n_nodes_not_to_remove:
-        if len(SFGs) > 5: #TODO: delete this
-            break
         in_degrees = dict(SFG.in_degree())
         out_degrees = dict(SFG.out_degree())
         node_to_edge_numbers = {node:in_degrees[node]*out_degrees[node]
@@ -63,10 +68,20 @@ def reduce_nonlinear_sfg(SFG,SFGs):
                 SFGs.append(copy.deepcopy(SFG))
                 # if len(SFG.edges()) > len(set(SFG.edges())): # If multiple edges
                 #     merge_parallel(SFG,SFGs)
-                # remove_reflexive(SFG,SFGs)
+                remove_reflexive(SFG,SFGs)
                 break
         print(f'\rSimplification progress: {n_nodes_to_remove-len(SFG.nodes())+(n_nodes_not_to_remove)}/{n_nodes_to_remove}  ',end='')
     print('')
+    # Transform final function to polynomial
+    middle_node = [node for node in SFG.nodes() if node.function not in {'input','output'}]
+    expr = middle_node[0].function
+    expr_simple = expr.factor()
+    num, den = sympy.fraction(expr_simple)
+    if ((den == 1) or isinstance(den,(sympy.Integer,sympy.Float))) and isinstance(num,(sympy.Poly)):
+        middle_node[0].function = sympy.poly(num/den,middle_node[0].outgoing_variable)
+    else:
+        middle_node[0].function = polynomial_approximation(expr_simple,variable_ranges = variable_ranges)
+    SFGs.append(copy.deepcopy(SFG))
     return SFGs
 
 def remove_constant_node(SFGs,SFG,node):

@@ -3,6 +3,27 @@ import matplotlib.pyplot as plt
 import sympy
 import dot2tex
 from subprocess import run
+from . import drawing_functions
+import numpy as np
+from numpy import polynomial as P
+
+# When I use pos_pre to position other graphs, it fails because I copy an SFG
+# with deepcopy before adding to the list SFGs. This fixes pos_pre so that the
+# nodes and edges point to the objects of the next SFG
+def fix_pos_keys(nx_pos_format,SFG):
+    for node in SFG.nodes():
+        for node2 in list(nx_pos_format.keys()):
+            if node.outgoing_variable == node2.outgoing_variable:
+                nx_pos_format[node] = nx_pos_format.pop(node2)
+
+def fix_edge_pos_keys(nx_edge_pos_format,SFG):
+    for node in SFG.nodes():
+        for edge in list(nx_edge_pos_format.keys()):
+            new_edge = list(edge)
+            for i_node, node2 in enumerate(new_edge[0:2]):
+                if node.outgoing_variable == node2.outgoing_variable:
+                    new_edge[i_node] = node
+            nx_edge_pos_format[tuple(new_edge)] = nx_edge_pos_format.pop(edge)
 
 # To reduce floating-point precision. See: https://stackoverflow.com/a/60284977
 def printM(expr, num_digits):
@@ -53,6 +74,12 @@ def set_node_labels(SFG:nx.MultiDiGraph):
                         new_symbol = sympy.symbols(new_name)
                         new_function = new_function.subs(symbol,new_symbol)
             node_labels[node] = {'label':f'${sympy.latex(printM(new_function,3))}$'}
+        elif isinstance(function,P.Legendre):
+            label = f'{function.coef[0]:.2g}L_{{0}}(x)'
+            for deg, coef in enumerate(function.coef[1:]):
+                if abs(coef) > 0.001:
+                    label += f'{coef:+.2g}L_{{{deg+1}}}(x)'
+            node_labels[node] = {'label':'$'+label+'$'}
         else:
             raise Exception(f'No label could be assigned for function: {function}')
     nx.set_node_attributes(SFG,node_labels)
@@ -80,9 +107,11 @@ def draw_sfg(
     set_edge_labels(SFG)
     set_node_labels(SFG)
     del_unnecessary_attributes(SFG)
+    prog = 'dot'
     progoptions = ''
     if pos != None:
         nx.set_node_attributes(SFG,pos,'pos')
+        prog='neato'
         progoptions = '-n2'
     if edge_pos != None:
         nx.set_edge_attributes(SFG,edge_pos,'pos')
@@ -96,7 +125,7 @@ def draw_sfg(
         texmode='raw',
         crop=True,
         tikzedgelabels=True,
-        # prog='neato',
+        prog=prog,
         progoptions=progoptions,
         nodeoptions='every node/.style={fill={rgb,1:red,0.8;green,0.8;blue,0.8},draw={rgb,1:red,0.8;green,0.8;blue,0.8},inner sep=0pt}',
         edgeoptions='every node/.style={fill=white,inner sep=2pt}'
@@ -106,8 +135,15 @@ def draw_sfg(
     run(f'pdflatex ./{filename}.tex')
 
 def draw_SFGs_for_inspection(SFGs):
-    # cm = 1/2.54
-    # fig, ax = plt.subplots(1,figsize=(20*cm,20*cm))
+    # The IEEEtran style usually has a slightly larger width than 8.5, but I
+    # wanted to make it robust against column size changes from conference to
+    # conference. Thats why I made it slightly smaller. For DATE, 9 cm is fine.
+    # The label sizes extend the given figure size. So I have to modify it
+    # incrementally.
+    # cm_to_inch = 1/2.54
+    cm_to_pt = 28.3465
+    figure_size = (7.6*cm_to_pt,10*cm_to_pt)
+    # fig, ax = plt.subplots(1,figsize=figure_size)
     # plt.rcParams['text.usetex'] = True
     # plt.rcParams['font.family'] = 'serif'
     # plt.rcParams['font.serif'] = ['Times New Roman']
@@ -126,19 +162,24 @@ def draw_SFGs_for_inspection(SFGs):
     # f.write(D)
     # f = open("demofile3.txt", "r")
 
+    # Graphviz layout fails when nodes are objects. Particularly,
+    # this code: nx.nx_pydot.graphviz_layout(SFG_original)
+    # gives an error. Therefore I had to make the fix below.
     node_to_label = dict()
     for inode, node in enumerate(SFG_original.nodes()):
         label = f'node_{inode}'
         node_to_label[node] = label
     SFG_labeled = nx.relabel_nodes(SFG_original, node_to_label)
-    pos_pre_with_label=nx.nx_pydot.graphviz_layout(SFG_labeled)
+    pos_pre_with_label=nx.nx_pydot.graphviz_layout(SFG_labeled,prog='dot')
     pos_pre = {node:pos_pre_with_label[label] for node, label in node_to_label.items()}
 
-    # pos_pre=nx.nx_pydot.graphviz_layout(SFG_original)
-    # pos=sfg.drawing_functions.normalize_pos(nx.nx_pydot.graphviz_layout(SFGs[sfg_name]))
-    # pos_pre = nx.nx_pydot.pydot_layout(SFG_original, prog='dot')
+    pos_pre = drawing_functions.normalize_pos(pos_pre)
+    pos_pre = drawing_functions.get_position_format(pos_pre.copy(), figure_size = figure_size)
+
     for i_SFG, SFG in enumerate(SFGs):
         filename = f"inspect_sfg_{i_SFG}"
+        fix_pos_keys(pos_pre,SFG)
+        # fix_edge_pos_keys(nx_edge_pos_format,SFG)
         draw_sfg(SFG,filename=filename,pos=pos_pre,round_off=3)
 
         # fig.savefig(f"{FG_name}.pdf", bbox_inches='tight',pad_inches=0)
