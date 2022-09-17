@@ -29,24 +29,27 @@ def fix_edge_pos_keys(nx_edge_pos_format,SFG):
 def printM(expr, num_digits):
      return expr.xreplace({n.evalf() : n if type(n)==int else sympy.Float(n, num_digits) for n in expr.atoms(sympy.Number)})
 
+def get_label_for_V_and_I_vars(symbol_name : str):
+    if symbol_name[0] in {'-','('}:
+        underscore_position = 4
+    else:
+        underscore_position = 3
+    symbol_name = symbol_name[:underscore_position] + '_' + symbol_name[underscore_position:]
+    n_underscore = symbol_name.count('_')
+    symbol_name = symbol_name.replace('_','_{')
+    symbol_name = symbol_name + '}'*n_underscore
+    return symbol_name
+
 def set_edge_labels(SFG):
     edge_variables = nx.get_edge_attributes(SFG,'variable')
     edge_labels = dict()
     for edge_key in edge_variables:
         symbol = edge_variables[edge_key]
         symbol_name = str(symbol)
-        if symbol_name[0] in {'-','('}:
-            underscore_position = 4
-        else:
-            underscore_position = 3
-        symbol_name = symbol_name[:underscore_position] + '_' + symbol_name[underscore_position:]
-        n_underscore = symbol_name.count('_')
-        if n_underscore:
-            symbol_name = symbol_name.replace('_','_{')
-            symbol_name = symbol_name + '}'*n_underscore
-            edge_labels[edge_key] = {'label':f'${symbol_name}$'}
-        else:
-            edge_labels[edge_key] = {'label':symbol_name}
+        symbol_label = get_label_for_V_and_I_vars(symbol_name)
+        if symbol_label.count('_'):
+            symbol_label = f'${symbol_label}$'
+        edge_labels[edge_key] = {'label':symbol_label}
     nx.set_edge_attributes(SFG,edge_labels)
     return
 
@@ -64,19 +67,33 @@ def set_node_labels(SFG:nx.MultiDiGraph):
         elif function == 'sum':
             node_labels[node] = {'label':r'$\sum$'}
         elif isinstance(function,sympy.Symbol): #function.name == 'x_1':
-            node_labels[node] = {'label':f'${sympy.latex(function)}$'}
+            if function.name[0] in {'-','V','I'}:
+                symbol_label = get_label_for_V_and_I_vars(function.name)
+                symbol_label = f'${symbol_label}$'
+            else:
+                symbol_label = f'${sympy.latex(function)}$'
+            node_labels[node] = {'label':symbol_label}
         elif hasattr(function, 'free_symbols'): # If function is a sympy object
             new_function = function.copy()
             for symbol in function.free_symbols:
                 if isinstance(symbol,sympy.core.symbol.Symbol):
-                    if symbol.name[0] in components:
+                    if symbol.name[0] in {'R','C','L'}:
                         new_name = symbol.name[:1] + '_' + symbol.name[1:]
                         new_symbol = sympy.symbols(new_name)
                         new_function = new_function.subs(symbol,new_symbol)
-            node_labels[node] = {'label':f'${sympy.latex(printM(new_function,3))}$'}
+                    elif symbol.name[0] in {'-','V','I'}:
+                        new_name = get_label_for_V_and_I_vars(symbol.name)
+                        new_symbol = sympy.symbols(new_name)
+                        new_function = new_function.subs(symbol,new_symbol)
+            latex_string = f'${sympy.latex(printM(new_function,3))}$'
+            new_latex_string = latex_string.replace(r'\frac{',r'\Dfrac{')
+            node_labels[node] = {'label':new_latex_string}
         elif isinstance(function,P.Legendre):
-            label = f'{function.coef[0]:.2g}L_{{0}}(x)'
-            for deg, coef in enumerate(function.coef[1:]):
+            polynomial_order = len(function.coef)
+            leg_norms = np.array([np.sqrt(2/(2*n+1)) for n in range(polynomial_order)]) # Used to make Legendre polynomials orthonormal
+            normalized_coefs = leg_norms * function.coef
+            label = f'{normalized_coefs[0]:.2g}L_{{0}}(x)'
+            for deg, coef in enumerate(normalized_coefs[1:]):
                 if abs(coef) > 0.001:
                     label += f'{coef:+.2g}L_{{{deg+1}}}(x)'
             node_labels[node] = {'label':'$'+label+'$'}
@@ -101,8 +118,11 @@ def draw_sfg(
     round_off = 3,
     pos = None,
     edge_pos = None,
-    limit_at_intermediate = False
+    limit_at_intermediate = False,
+    node_shape = None,
+    font_size = r'\normalsize',
 ):
+    node_inner_sep = 0 # in pt
     SFG = SFG_original.copy() # Make a copy since this function changes the SFG
     set_edge_labels(SFG)
     set_node_labels(SFG)
@@ -115,6 +135,13 @@ def draw_sfg(
         progoptions = '-n2'
     if edge_pos != None:
         nx.set_edge_attributes(SFG,edge_pos,'pos')
+    if node_shape != None:
+        if node_shape == 'rounded corners':
+            nx.set_node_attributes(SFG,'box','shape')
+            nx.set_node_attributes(SFG,'rounded corners','style')
+            node_inner_sep = 1 # in pt
+        else:
+            nx.set_node_attributes(SFG,node_shape,'shape')
     p = nx.drawing.nx_pydot.to_pydot(SFG)
     # print(help(p.write))
     # print(p.to_string())
@@ -127,8 +154,12 @@ def draw_sfg(
         tikzedgelabels=True,
         prog=prog,
         progoptions=progoptions,
-        nodeoptions='every node/.style={fill={rgb,1:red,0.8;green,0.8;blue,0.8},draw={rgb,1:red,0.8;green,0.8;blue,0.8},inner sep=0pt}',
-        edgeoptions='every node/.style={fill=white,inner sep=2pt}'
+        nodeoptions='every node/.style={fill={rgb,1:red,0.8;green,0.8;blue,0.8},draw={rgb,1:red,0.8;green,0.8;blue,0.8},' + f'inner sep={node_inner_sep}pt' + '}',
+        edgeoptions='every node/.style={fill=white,inner sep=2pt}',
+        figpreamble=font_size,
+        docpreamble=r'''\newcommand{\Dfrac}[2]{%
+  \dfrac{\displaystyle #1}{\displaystyle #2}%
+}'''
     )
     with open(f'{filename}.tex', 'w') as f:
         f.write(texcode)
@@ -137,9 +168,9 @@ def draw_sfg(
 def draw_SFGs_for_inspection(SFGs):
     # The IEEEtran style usually has a slightly larger width than 8.5, but I
     # wanted to make it robust against column size changes from conference to
-    # conference. Thats why I made it slightly smaller. For DATE, 9 cm is fine.
-    # The label sizes extend the given figure size. So I have to modify it
-    # incrementally.
+    # conference. Thats why I made it slightly smaller. For DATE, 9 cm (3.55 in)
+    # is fine. The label sizes extend the given figure size. So I have to modify
+    # it incrementally.
     # cm_to_inch = 1/2.54
     cm_to_pt = 28.3465
     figure_size = (7.6*cm_to_pt,10*cm_to_pt)
@@ -180,7 +211,14 @@ def draw_SFGs_for_inspection(SFGs):
         filename = f"inspect_sfg_{i_SFG}"
         fix_pos_keys(pos_pre,SFG)
         # fix_edge_pos_keys(nx_edge_pos_format,SFG)
-        draw_sfg(SFG,filename=filename,pos=pos_pre,round_off=3)
+        draw_sfg(
+            SFG,
+            filename=filename,
+            pos=pos_pre,
+            round_off=3,
+            node_shape='rounded corners',
+            font_size=r'\footnotesize'
+        )
 
         # fig.savefig(f"{FG_name}.pdf", bbox_inches='tight',pad_inches=0)
         # fig.savefig(f"inspect_SFG_{i_SFG}.png", bbox_inches='tight',pad_inches=0, dpi=300)

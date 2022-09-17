@@ -3,7 +3,7 @@ import networkx as nx
 import sympy
 import dot2tex
 from subprocess import run
-from .drawing_functions import adjust_for_chips_journal
+from .drawing_functions import adjust_for_publisher_style
 # from numpy import isclose
 
 components = {'V','E','H','C','R','D','M','L','F','G','I'}
@@ -184,7 +184,7 @@ def draw_linear_sfg(
     p = nx.drawing.nx_pydot.to_pydot(SFG)
     # print(help(p.write))
     # print(p.to_string())
-    adjust_for_chips_journal(p,nx_nodesize=500,for_dot2tex=True)
+    adjust_for_publisher_style(p,nx_nodesize=500,for_dot2tex=True)
     texcode = dot2tex.dot2tex(
         p.to_string(),
         format='tikz',

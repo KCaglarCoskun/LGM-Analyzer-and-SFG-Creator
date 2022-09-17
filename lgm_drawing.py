@@ -1,11 +1,20 @@
 # from xml.sax.xmlreader import AttributesImpl
 import networkx as nx
-from .drawing_functions import adjust_for_chips_journal
+from .drawing_functions import adjust_for_publisher_style
 
-def draw_normal_tree(normal_tree,cmg,pos=None,label_position='on_line'):
-    if label_position == 'on_line':
-        label_to_headlabel(cmg)
+def draw_normal_tree(
+    normal_tree,
+    cmg,
+    pos=None,
+    label_position='on_line',
+    publisher = "None",
+    label_dist_dict = None,
+    font_size = 10,
+    nx_nodesize = 300
+):
     emph_normal_tree_edges(cmg,normal_tree)
+    if label_position == 'on_line':
+        label_to_headlabel(cmg, label_dist_dict = label_dist_dict, headlabel_font_size = font_size)
 
     # Remove edge weights
     for _, _, data in cmg.edges(data=True):
@@ -17,7 +26,12 @@ def draw_normal_tree(normal_tree,cmg,pos=None,label_position='on_line'):
     p = nx.drawing.nx_pydot.to_pydot(cmg)
     p.obj_dict['attributes']['splines'] = 'true'
     p.obj_dict['attributes']['sep'] = 100
-    adjust_for_chips_journal(p)
+    adjust_for_publisher_style(
+        p,
+        nx_nodesize = nx_nodesize,
+        publisher = publisher,
+        font_size = font_size
+    )
     if pos == None:
         p.write_pdf('normal_tree.pdf')
     else:
@@ -33,20 +47,30 @@ def emph_normal_tree_edges(cmg,normal_tree):
         else:
             cmg[node1][node2][key]['penwidth'] = 1
 
-def label_to_headlabel(graph):
+def label_to_headlabel(graph, label_dist_dict = None, nx_noderadius_in_pt = None, headlabel_font_size = '10pt'):
     edge_list = list(graph.edges(data=True,keys=True))
     for node1, node2, key, atts in edge_list:
         element_label = atts['label']
-        # del graph[node1][node2][key]['label']
+        del graph[node1][node2][key]['label']
+        graph[node1][node2][key]['labelfontsize'] = int(headlabel_font_size[:headlabel_font_size.index('p')])
         graph[node1][node2][key]['headlabel'] = f"""<
 <table border="0" cellborder="0">
     <tr>
-        <td bgcolor="white" style="rounded">{element_label}</td>
+        <td bgcolor="white" style="rounded" >{element_label}</td>
     </tr>
 </table>>"""
         # <td bgcolor="white" style="rounded" cellpadding="1">{element_name}</td>
-    nx.set_edge_attributes(graph,2,'labeldistance')
+    # For adjusting position of edge labels in graphviz. For details see:
+    # https://www.graphviz.org/docs/attrs/labeldistance/
+    # https://www.graphviz.org/docs/attrs/labelangle/
     nx.set_edge_attributes(graph,0,'labelangle')
+    if label_dist_dict != None:
+        nx.set_edge_attributes(graph,label_dist_dict,'labeldistance')
+    else:
+        label_dist_in_cm = 1.5
+        label_dist_in_pt = 28.346*label_dist_in_cm
+        label_dist_multiplicative_factor = label_dist_in_pt/10
+        nx.set_edge_attributes(graph,label_dist_multiplicative_factor,'labeldistance')
 
 def draw_circuit(cct):
     cct.draw('schematic.pdf')

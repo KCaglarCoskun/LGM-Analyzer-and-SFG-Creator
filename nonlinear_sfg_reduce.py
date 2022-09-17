@@ -12,12 +12,10 @@ def polynomial_approximation(expr,variable_ranges = None):
     f = sympy.lambdify(symbol,expr)
     # f_i = P.Chebyshev.interpolate(f,10,domain=variable_ranges[symbol.name])
     order = deg + 1
-    xcheb = P.chebyshev.chebpts1(order)
-    x = P.polyutils.mapdomain(xcheb, [-1,1], domain)
-    y = f(x)
-    f_L = P.Legendre.fit(x,y,deg,domain=domain)
-    # p = f_i.convert(kind=P.Polynomial)
-    # return sympy.poly(f_i,symbol)
+    xcheb = P.chebyshev.chebpts1(order) # Gets Chebyshev nodes in the interval [-1,1]
+    x = P.polyutils.mapdomain(xcheb, [-1,1], domain) # Maps Chebyshev nodes to the input domain
+    y = f(x) # Samples the function at the Chebyshev nodes
+    f_L = P.Legendre.fit(x,y,deg,domain=domain) # Fits a Legendre polynomial series to the sampled data.
     return f_L
 
 def remove_node(SFG: nx.MultiDiGraph,node):
@@ -77,6 +75,7 @@ def reduce_nonlinear_sfg(SFG,SFGs,variable_ranges = None):
     expr = middle_node[0].function
     expr_simple = expr.factor()
     num, den = sympy.fraction(expr_simple)
+    # if ((den == 1) or isinstance(den,(sympy.Number,sympy.Integer,sympy.Float))) and isinstance(num,(sympy.Poly)):
     if ((den == 1) or isinstance(den,(sympy.Integer,sympy.Float))) and isinstance(num,(sympy.Poly)):
         middle_node[0].function = sympy.poly(num/den,middle_node[0].outgoing_variable)
     else:

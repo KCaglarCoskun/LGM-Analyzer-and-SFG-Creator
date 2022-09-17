@@ -1,3 +1,6 @@
+import pydot
+import networkx as nx
+from math import dist
 
 def normalize_pos(pos):
     max_x = max([n_pos[0] for n_pos in pos.values()])
@@ -33,16 +36,20 @@ def get_edge_position_format(edge_poss,figure_size = (5,5)):
         edge_poss[key] = ' '.join(control_poss)
     return edge_poss
 
-def adjust_for_chips_journal(p,nx_nodesize = 300,for_dot2tex = False):
+def adjust_for_publisher_style(p : pydot.Dot,nx_nodesize = 300,for_dot2tex = False,publisher = 'None',font_size : str = '10pt'):
+    if publisher in {'None','IEEE'}:
+        fontname = 'Times-Roman'
+    elif publisher in {'MDPI'}:
+        fontname = 'Palatino Linotype'
     p.obj_dict['attributes']['margin'] = '0'
     p.obj_dict['attributes']['pad'] = '0'
     nx_noderadius = (nx_nodesize / 3.14159265359)**0.5
     pt_to_inch = 1/72
     for n in p.get_node_list():
-        n.obj_dict['attributes']['fontname'] = 'Palatino Linotype'
-        n.obj_dict['attributes']['fontsize'] = '10pt'
-        n.obj_dict['attributes']['height'] = nx_noderadius*2*pt_to_inch # 0.4
-        n.obj_dict['attributes']['width'] = nx_noderadius*2*pt_to_inch # 0.4
+        n.obj_dict['attributes']['fontname'] = fontname
+        n.obj_dict['attributes']['fontsize'] = font_size
+        n.obj_dict['attributes']['height'] = nx_noderadius*2*pt_to_inch
+        n.obj_dict['attributes']['width'] = nx_noderadius*2*pt_to_inch
         n.obj_dict['attributes']['fixedsize'] = 'True'
         # n.obj_dict['attributes']['margin'] = '0.01,0.01'
         n.obj_dict['attributes']['shape'] = 'circle'
@@ -50,5 +57,25 @@ def adjust_for_chips_journal(p,nx_nodesize = 300,for_dot2tex = False):
             n.obj_dict['attributes']['style'] = 'filled'
             n.obj_dict['attributes']['color'] = '#cccccc'
     for e in p.get_edge_list():
-        e.obj_dict['attributes']['fontname'] = 'Palatino Linotype'
+        e.obj_dict['attributes']['fontname'] = fontname
         e.obj_dict['attributes']['fontsize'] = '10pt'
+
+# gets x,y positions from strings like '-2.0,0.25!'
+def get_xy_pos(pos_string : str):
+    comma_index = pos_string.index(',')
+    x = float(pos_string[:comma_index])
+    y = float(pos_string[comma_index + 1:-1])
+    return (x,y)
+
+# Calculates appropriate distances to center headlabels for Graphviz
+def get_label_distances_for_single_edge_graph(graph : nx.MultiGraph, pos, nx_nodesize = 300):
+    nx_noderadius_in_pt = (nx_nodesize / 3.14159265359)**0.5
+    label_dist_dict = dict()
+    for edge in graph.edges(keys=True):
+        pos1 = get_xy_pos(pos[edge[0]])
+        pos2 = get_xy_pos(pos[edge[1]])
+        half_distance_in_inch  = dist(pos1,pos2)/2 # in inches
+        half_distance_in_pt = 72*half_distance_in_inch - nx_noderadius_in_pt
+        half_distance_multiplicative_factor = half_distance_in_pt/10
+        label_dist_dict[edge] = half_distance_multiplicative_factor
+    return label_dist_dict
