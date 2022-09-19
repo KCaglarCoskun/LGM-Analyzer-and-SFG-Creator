@@ -9,8 +9,8 @@ def normalize_pos(pos):
     min_y = min([n_pos[1] for n_pos in pos.values()])
     new_min, new_max = (-1,1)
     for n, n_pos in pos.items():
-        new_pos_x = (n_pos[0]*(new_max - new_min) - min_x*new_max + max_x*new_min)/(max_x - min_x)
-        new_pos_y = (n_pos[1]*(new_max - new_min) - min_y*new_max + max_y*new_min)/(max_y - min_y)
+        new_pos_x = (n_pos[0]*(new_max - new_min) - min_x*new_max + max_x*new_min)/max((max_x - min_x),1e-3)
+        new_pos_y = (n_pos[1]*(new_max - new_min) - min_y*new_max + max_y*new_min)/max((max_y - min_y),1e-3)
         pos[n] = (new_pos_x, new_pos_y)
     return pos
 

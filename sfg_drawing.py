@@ -86,16 +86,27 @@ def set_node_labels(SFG:nx.MultiDiGraph):
                         new_symbol = sympy.symbols(new_name)
                         new_function = new_function.subs(symbol,new_symbol)
             latex_string = f'${sympy.latex(printM(new_function,3))}$'
-            new_latex_string = latex_string.replace(r'\frac{',r'\Dfrac{')
-            node_labels[node] = {'label':new_latex_string}
+            latex_string = latex_string.replace(r'\frac{',r'\Dfrac{')
+            latex_string = latex_string.replace('\\:','\\,')
+            node_labels[node] = {'label':latex_string}
         elif isinstance(function,P.Legendre):
             polynomial_order = len(function.coef)
             leg_norms = np.array([np.sqrt(2/(2*n+1)) for n in range(polynomial_order)]) # Used to make Legendre polynomials orthonormal
             normalized_coefs = leg_norms * function.coef
-            label = f'{normalized_coefs[0]:.2g}L_{{0}}(x)'
+            max_coef = max(abs(normalized_coefs))
+            if abs(normalized_coefs[0]) >= 1:
+                label = f'{normalized_coefs[0]:.2g}L_{{0}}(x)'
+            else:
+                label = f'{sympy.latex(sympy.Float(normalized_coefs[0], 2))}L_{{0}}(x)'
             for deg, coef in enumerate(normalized_coefs[1:]):
-                if abs(coef) > 0.001:
-                    label += f'{coef:+.2g}L_{{{deg+1}}}(x)'
+                if abs(coef) > 0.01*max_coef:
+                    if abs(coef) >= 1:
+                        label += f'{coef:+.2g}L_{{{deg+1}}}(x)'
+                    else:
+                        if coef >= 0:
+                            label += f'+{sympy.latex(sympy.Float(coef, 2))}L_{{{deg+1}}}(x)'
+                        else:
+                            label += f'{sympy.latex(sympy.Float(coef, 2))}L_{{{deg+1}}}(x)'
             node_labels[node] = {'label':'$'+label+'$'}
         else:
             raise Exception(f'No label could be assigned for function: {function}')
@@ -146,8 +157,9 @@ def draw_sfg(
     # print(help(p.write))
     # print(p.to_string())
     # texcode = dot2tex.dot2tex(p.to_string(),format='tikz',texmode='raw',crop=True,tikzedgelabels=True,edgeoptions='every node/.style={fill=white}')
+    pydot_string = p.to_string().replace('\\\\','\\\\\\\\') # because for some reason dot2tex reduces \\\\ to \\. Might be a bug
     texcode = dot2tex.dot2tex(
-        p.to_string(),
+        pydot_string,
         format='tikz',
         texmode='raw',
         crop=True,
@@ -165,7 +177,7 @@ def draw_sfg(
         f.write(texcode)
     run(f'pdflatex ./{filename}.tex')
 
-def draw_SFGs_for_inspection(SFGs):
+def draw_SFGs_for_inspection(SFGs,filename_prefix = ''):
     # The IEEEtran style usually has a slightly larger width than 8.5, but I
     # wanted to make it robust against column size changes from conference to
     # conference. Thats why I made it slightly smaller. For DATE, 9 cm (3.55 in)
@@ -173,7 +185,7 @@ def draw_SFGs_for_inspection(SFGs):
     # it incrementally.
     # cm_to_inch = 1/2.54
     cm_to_pt = 28.3465
-    figure_size = (7.6*cm_to_pt,10*cm_to_pt)
+    figure_size = (20*cm_to_pt,20*cm_to_pt)
     # fig, ax = plt.subplots(1,figsize=figure_size)
     # plt.rcParams['text.usetex'] = True
     # plt.rcParams['font.family'] = 'serif'
@@ -208,7 +220,7 @@ def draw_SFGs_for_inspection(SFGs):
     pos_pre = drawing_functions.get_position_format(pos_pre.copy(), figure_size = figure_size)
 
     for i_SFG, SFG in enumerate(SFGs):
-        filename = f"inspect_sfg_{i_SFG}"
+        filename = f'{filename_prefix}inspect_sfg_{i_SFG}'
         fix_pos_keys(pos_pre,SFG)
         # fix_edge_pos_keys(nx_edge_pos_format,SFG)
         draw_sfg(

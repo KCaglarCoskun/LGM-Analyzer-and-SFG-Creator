@@ -39,7 +39,7 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
     independent_source_components = {'V','I'}
     voltage_controlled_source_components = {'E','G'}
     # implemented_components = {'V','E','C','R','D','M','L','I'}
-    implemented_components = {'V','C','R','D','M','L','I'}
+    implemented_components = {'V','C','R','SBOX','D','M','L','I'}
     not_expected_on_normal_tree = {'I','G'}
     not_expected_on_tree_links = {'V','E'}
     element_names_in_normal_tree = {edge[2]['name'] for edge in normal_tree.edges(data=True)}
@@ -50,6 +50,9 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
     element_of_element_name = dict()
     voltage_controlled_element_ccts = set()
     mosfet_element_ccts = set()
+    switch_element_ccts = set()
+    
+    get_model_information, get_model_name = element_models
 
     voltage_orientated_edge_of_element = dict()
     # Get orientation of elements
@@ -57,10 +60,12 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
         component = element_cct.classname.upper()
         if component == 'M':
             voltage_orientated_edge_of_element[name] = (element_cct.nodenames[0], element_cct.nodenames[2]) # D, S
+        elif component == 'SBOX':
+            model_information = get_model_information[get_model_name[name]]
+            switch_nodes = model_information[name]
+            voltage_orientated_edge_of_element[name] = (switch_nodes['Node 1'],switch_nodes['Node 2'])
         else:
             voltage_orientated_edge_of_element[name] = element_cct.nodenames
-    
-    get_model_information, get_model_name = element_models
 
     # Add nodes
     for name, element_cct in cct.elements.items():
@@ -83,6 +88,9 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
             element = Element.Capacitor(element_cct,is_in_normal_tree,variable_ranges = variable_ranges)
         elif component == 'R':
             element = Element.Resistor(element_cct,is_in_normal_tree,variable_ranges = variable_ranges)
+        elif component == 'SBOX':
+            model_information = get_model_information[get_model_name[name]]
+            element = Element.Switch(element_cct,is_in_normal_tree,model_information,variable_ranges = variable_ranges)
         elif component == 'D':
             model_information = get_model_information[get_model_name[name]]
             element = Element.Diode(element_cct,is_in_normal_tree,model_information,variable_ranges = variable_ranges)
@@ -104,19 +112,37 @@ def get_sfg(cct, cmg: nx.MultiGraph, normal_tree: nx.Graph, element_models, outp
         if component == 'M':
             mosfet_element_ccts.add(element_cct)
 
+        if component == 'SBOX':
+            switch_element_ccts.add(element_cct)
+
+    # Get graph structure for control variable of voltage controlled sources
     for element_cct in voltage_controlled_element_ccts:
         element = element_of_element_name[element_cct.name]
         controlling_cct_nodes = element_cct.nodenames[2:]
         add_voltage_summation_graph_part(element.node,controlling_cct_nodes,SFG,normal_tree,element_of_element_name,voltage_orientated_edge_of_element)
         # TODO: Add gain if gain is not 1
 
+    # Get graph structure for gate to source voltage of mosfets
     for element_cct in mosfet_element_ccts:
+        # V_GS generation is only necessary if MOSFET is not in normal tree
+        if element_cct.name not in element_names_in_normal_tree:
+            element = element_of_element_name[element_cct.name]
+            vgs_variable = element.gs_voltage_variable
+            vgs_node = Element.node('VGS','sum',vgs_variable)
+            gate_and_source_nodes = element_cct.nodenames[1:3]
+            add_voltage_summation_graph_part(vgs_node,gate_and_source_nodes,SFG,normal_tree,element_of_element_name,voltage_orientated_edge_of_element)
+            SFG.add_node(vgs_node)
+        
+    # Get graph structure for control variable of switches
+    for element_cct in switch_element_ccts:
         element = element_of_element_name[element_cct.name]
-        vgs_variable = element.gs_voltage_variable
-        vgs_node = Element.node('VGS','sum',vgs_variable)
-        gate_and_source_nodes = element_cct.nodenames[1:3]
-        add_voltage_summation_graph_part(vgs_node,gate_and_source_nodes,SFG,normal_tree,element_of_element_name,voltage_orientated_edge_of_element)
-        SFG.add_node(vgs_node)
+        ctrl_variable = element.controlling_variable
+        Vctrl_node = Element.node('s_Vctrl','sum',ctrl_variable)
+        model_information = get_model_information[get_model_name[element_cct.name]]
+        switch_nodes = model_information[element_cct.name]
+        controlling_cct_nodes = (switch_nodes['Pos input'],switch_nodes['Neg input'])
+        add_voltage_summation_graph_part(Vctrl_node,controlling_cct_nodes,SFG,normal_tree,element_of_element_name,voltage_orientated_edge_of_element)
+        SFG.add_node(Vctrl_node)
 
     ### PROCESS KVL AND KCL EQUATIONS ###
     # The following multigraph is used to find cutsets for KCL equations.

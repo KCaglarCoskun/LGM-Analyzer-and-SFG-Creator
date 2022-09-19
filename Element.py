@@ -65,7 +65,7 @@ class VCVS(SourceElement): # Voltage Controlled Voltage Source (E)
     def __init__(self,element_cct,is_in_normal_tree,variable_ranges = dict()):
         assert is_in_normal_tree, "Voltage sources must be in the normal tree"
         super().set_element_parameter(element_cct)
-        self.controlling_variable = sympy.symbols(f'V_{element_cct.name}_ctrl')
+        self.controlling_variable = variable(f'V_{element_cct.name}_ctrl',variable_ranges = variable_ranges)
         # Only allowed on normal tree
         self.function = 'sum'
         self.linear_gain = self.element_parameter
@@ -75,7 +75,7 @@ class VCCS(SourceElement): # Voltage Controlled Current Source (G)
     def __init__(self,element_cct,is_in_normal_tree,variable_ranges = dict()):
         assert not is_in_normal_tree, "Current sources are not allowed in the normal tree"
         super().set_element_parameter(element_cct)
-        self.controlling_variable = sympy.symbols(f'V_{element_cct.name}_ctrl')
+        self.controlling_variable = variable(f'V_{element_cct.name}_ctrl',variable_ranges = variable_ranges)
         # Only allowed on tree links
         self.function = 'sum'
         self.linear_gain = self.element_parameter
@@ -143,12 +143,43 @@ class Mosfet(Element):
         mylambda = model_information['LAMBDA']
         Vth = model_information['VTO']
         if is_in_normal_tree:
-            raise NotImplementedError("Support for Mosfets on the normal tree are not yet implemented")
-            # self.function = None
+            drain_node, gate_node, _ = element_cct.nodenames
+            # Supporting MOSFETs without a GD connection on the normal tree is somewhat involved
+            # since the primary variable would have to be gs_voltage_variable and that would clash
+            # with existing code in sfg.py that generate the gs_voltage as a sum of other voltages.
+            assert drain_node == gate_node, "MOSFETs on the normal tree without a gate to drain connection are not supported"
+            self.primary_variable = self.voltage_variable
+            # self.secondary_variables = {self.current_variable,self.gs_voltage_variable}
+            self.secondary_variables = {self.current_variable}
+            if model_information['Type'] == 'NMOS':
+                self.function = sympy.sqrt((2/kp)*(l/w)*self.current_variable) + Vth
+            else:
+                self.function = sympy.sqrt((2/kp)*(l/w)*(-self.current_variable)) + Vth
         else:
             self.primary_variable = self.current_variable
             self.secondary_variables = {self.voltage_variable,self.gs_voltage_variable}
-            self.function = (kp/2)*(w/l)*((self.gs_voltage_variable - Vth)**2)*(1 + mylambda * self.voltage_variable)
+            if model_information['Type'] == 'NMOS':
+                self.function = (kp/2)*(w/l)*((self.gs_voltage_variable - Vth)**2)*(1 + mylambda * self.voltage_variable)
+            else:
+                self.function = -(kp/2)*(w/l)*((self.gs_voltage_variable - Vth)**2)*(1 - mylambda * self.voltage_variable)
+        super().__init__()
+
+class Switch(Element):
+    def __init__(self,element_cct,is_in_normal_tree,model_information,variable_ranges = dict()):
+        super().set_SISO_variables(element_cct.name,variable_ranges = variable_ranges)
+        self.controlling_variable = variable(f'V_{element_cct.name}_ctrl',variable_ranges = variable_ranges)
+        r_on = model_information['Ron']
+        r_off = model_information['Roff']
+        V_t = model_information['Vt']
+        if is_in_normal_tree:
+            self.primary_variable = self.voltage_variable
+            self.secondary_variables = {self.current_variable,self.controlling_variable}
+            self.function = sympy.Piecewise(
+                (r_on *self.current_variable, self.controlling_variable >= V_t),
+                (r_off*self.current_variable, self.controlling_variable <  V_t)
+            )
+        else:
+            raise NotImplementedError("Support for switches in the tree links is not yet implemented")
         super().__init__()
 
 class variable(sympy.Symbol):
