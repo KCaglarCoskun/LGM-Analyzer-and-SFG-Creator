@@ -1,0 +1,1 @@
+This repository contains the Python code that I created for my research projects during my Ph.D. time. It uses the Linear Graph Modeling (LGM) method to analyze circuits (given as netlists) and creates Signal-Flow Graphs.
